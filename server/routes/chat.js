@@ -1,0 +1,189 @@
+import express from 'express';
+import { requireAuth } from '../middleware/auth.js';
+import Scheme from '../models/Scheme.js';
+import { callLLMJson } from '../services/llm.js';
+import { fuzzyMatchScheme } from '../services/schemeMatcher.js';
+
+const router = express.Router();
+
+const CORE_KEYS = [
+  'name',
+  'age',
+  'gender',
+  'state',
+  'district',
+  'occupation',
+  'annual_income',
+  'land_acres',
+  'category'
+];
+
+function emptyFields() {
+  return {
+    name: null,
+    age: null,
+    gender: null,
+    state: null,
+    district: null,
+    occupation: null,
+    annual_income: null,
+    land_acres: null,
+    category: null,
+    extra: {}
+  };
+}
+
+function sanitizeParsedResponse(raw) {
+  const fields = emptyFields();
+  const src = raw?.fields && typeof raw.fields === 'object' ? raw.fields : {};
+
+  for (const key of CORE_KEYS) {
+    const val = src[key];
+    if (val === undefined || val === null || val === '') {
+      fields[key] = null;
+    } else if (key === 'age' || key === 'annual_income' || key === 'land_acres') {
+      const cleaned = typeof val === 'string' ? Number(val.replace(/,/g, '').trim()) : Number(val);
+      fields[key] = Number.isFinite(cleaned) ? cleaned : null;
+    } else {
+      fields[key] = String(val).trim();
+    }
+  }
+
+  if (src.extra && typeof src.extra === 'object' && !Array.isArray(src.extra)) {
+    for (const [k, v] of Object.entries(src.extra)) {
+      if (v !== undefined && v !== null && v !== '') {
+        fields.extra[k] = v;
+      }
+    }
+  }
+
+  const confidenceNum = Number(raw?.confidence);
+  const confidence = Number.isFinite(confidenceNum)
+    ? Math.max(0, Math.min(1, confidenceNum))
+    : 0.5;
+
+  return {
+    fields,
+    intent: typeof raw?.intent === 'string' ? raw.intent : 'unclear',
+    scheme_query: typeof raw?.scheme_query === 'string' && raw.scheme_query.trim()
+      ? raw.scheme_query.trim()
+      : null,
+    confidence
+  };
+}
+
+router.post('/parse', requireAuth, async (req, res) => {
+  try {
+    const {
+      transcript = '',
+      currentProfile = {},
+      activeField = null,
+      pendingConfirmField = null,
+      stage = 'discovery'
+    } = req.body || {};
+
+    const cleanTranscript = String(transcript).trim();
+    if (!cleanTranscript) {
+      return res.json({
+        fields: emptyFields(),
+        intent: 'unclear',
+        scheme_query: null,
+        confidence: 0,
+        matchedScheme: null,
+        schemeCandidates: []
+      });
+    }
+
+    const schemes = await Scheme.find({}).lean();
+    const schemeNames = schemes.map((s) => `${s.id}: ${s.name}`).join('\n');
+
+    const systemPrompt = `You are the NLU parser for JanSahayak, a voice-first Indian government scheme assistant.
+Users speak Hindi, Hinglish, English, or Chhattisgarhi (e.g. "mor naav", "raipur tir", "kheti kartho", "majdoori", "darzi").
+Normalize Hinglish and Chhattisgarhi into clean standard values.
+Parse Indian number words into exact numbers:
+- "ek"=1, "do"=2, "dedh"=1.5, "dhai"=2.5, "saadhe teen"=3.5
+- "hazaar"=1000 ("saath hazaar"=60000, "pachaas hazaar"=50000, "assi hazaar"=80000)
+- "lakh"=100000 ("ek lakh"=100000, "dedh lakh"=150000, "dhai lakh"=250000)
+- "crore"=10000000
+
+Handle self-corrections and explicit corrections ("nahi", "actually", "badal do", "kar do"):
+- If user corrects inside one sentence ("2 acre... nahi, 1.5 acre zameen hai"), keep only the final corrected value (land_acres: 1.5).
+- If user says "Income 80,000 nahi 60,000 kar do", set intent="correction" and put ONLY annual_income: 60000 in fields (all other fields null).
+
+Normalize canonical fields when present:
+- gender: "male", "female", or "other"
+- occupation: English lowercase ("farmer", "daily-wage worker", "student", "artisan", "tailor", "carpenter", "blacksmith", "potter", "shopkeeper", "business", "homemaker", etc.)
+- state: full Indian state name in English (e.g. "Chhattisgarh" if user mentions Raipur, Bilaspur, Durg, Bastar, Korba, CG, or Chhattisgarhi; "Madhya Pradesh", "Uttar Pradesh", etc.)
+- district: standard English district name (e.g. "Raipur")
+- category: "General", "OBC", "SC", "ST", or "EWS"
+- Core fields go in top-level fields: name, age, gender, state, district, occupation, annual_income, land_acres, category.
+- Scheme-specific fields (like aadhaar_last4, bank_account, ifsc, ration_card_number, family_members, house_type, guardian_name, birth_certificate_no, marital_status, husband_name, business_type, loan_amount, institution_name, course_name, pension_amount, nominee_name, trade_name) go inside fields.extra.
+- If activeField is provided and the user gives a direct answer for that field, map it to that field (top-level if core, else fields.extra[activeField]).
+- NEVER invent or guess values that the user did not say. Unmentioned fields MUST be null.
+
+Available schemes:
+${schemeNames}
+
+Valid intent values:
+- "know_scheme": user says "Yojana pata hai" without naming it yet
+- "dont_know_scheme": at initial prompt user says "Pata nahi" (doesn't know which scheme)
+- "select_scheme": user names or asks for a specific scheme (set scheme_query)
+- "provide_info": user gives personal/form info
+- "correction": user uses "nahi", "actually", "badal do" to update a named field
+- "pick_option": user selects from a numbered list ("pehla", "dusra", "teesra", "chautha", "paanchva", "1", "2", etc.; set fields.extra.option_index = 1..5)
+- "confirm_yes": user agrees ("haan", "ji", "sahi hai", "theek hai", "yes")
+- "confirm_no": user rejects ("nahi", "galat hai", "no") without giving a new value
+- "skip_field": during slot-filling user says "pata nahi", "nahi pata", "skip", "baad mein"
+- "create_draft": user says "draft banao" or "form banao"
+- "unclear": speech is garbled, noise, or meaningless
+
+Return STRICT JSON with exact structure:
+{
+  "fields": {
+    "name": string|null,
+    "age": number|null,
+    "gender": string|null,
+    "state": string|null,
+    "district": string|null,
+    "occupation": string|null,
+    "annual_income": number|null,
+    "land_acres": number|null,
+    "category": string|null,
+    "extra": {}
+  },
+  "intent": string,
+  "scheme_query": string|null,
+  "confidence": number
+}`;
+
+    const userPrompt = JSON.stringify({
+      transcript: cleanTranscript,
+      stage,
+      activeField,
+      pendingConfirmField,
+      currentProfile
+    });
+
+    const llmRaw = await callLLMJson({ systemPrompt, userPrompt });
+    const result = sanitizeParsedResponse(llmRaw);
+
+    let matchedScheme = null;
+    let schemeCandidates = [];
+    if (result.scheme_query) {
+      const matchRes = fuzzyMatchScheme(result.scheme_query, schemes);
+      matchedScheme = matchRes.bestMatch;
+      schemeCandidates = matchRes.candidates;
+    }
+
+    return res.json({
+      ...result,
+      matchedScheme,
+      schemeCandidates
+    });
+  } catch (err) {
+    console.error('Parse route error:', err);
+    return res.status(500).json({ error: err.message || 'Failed to parse transcript' });
+  }
+});
+
+export default router;

@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>JanSahayak</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="container">
+      <header class="header">
+        <span class="badge">JS</span>
+        <div>
+          <h1>JanSahayak</h1>
+          <p class="sub">Portal Helper</p>
+        </div>
+        <button id="logoutBtn" class="btn-small hidden">Logout</button>
+      </header>
+
+      <!-- Login View -->
+      <section id="loginView">
+        <form id="loginForm" class="stack">
+          <label>
+            Server URL
+            <input id="apiBaseInput" type="url" value="http://localhost:5000" required />
+          </label>
+          <label>
+            Mobile Number
+            <input id="phoneInput" type="tel" placeholder="9876543210" required />
+          </label>
+          <label>
+            Password
+            <input id="passwordInput" type="password" required />
+          </label>
+          <button type="submit" class="btn-primary">Log in</button>
+          <p id="loginError" class="error hidden"></p>
+        </form>
+      </section>
+
+      <!-- Draft View -->
+      <section id="draftView" class="hidden">
+        <div class="draft-header">
+          <div id="schemeName" class="scheme-name">Loading draft...</div>
+          <div class="actions">
+            <button id="refreshBtn" class="btn-small">Refresh</button>
+            <button id="fillBtn" class="btn-primary">Fill</button>
+          </div>
+        </div>
+
+        <p id="fillStatus" class="status hidden"></p>
+        <p id="draftError" class="error hidden"></p>
+
+        <ul id="fieldsList" class="fields-list"></ul>
+      </section>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

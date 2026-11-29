@@ -1,0 +1,18 @@
+{
+  "manifest_version": 3,
+  "name": "JanSahayak Portal Helper",
+  "version": "1.0.0",
+  "description": "Autofill Indian government scheme portals from your JanSahayak voice draft.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://localhost:5000/*", "http://127.0.0.1:5000/*"],
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "JanSahayak Portal Helper"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": ["fieldMap.json"],
+      "matches": ["<all_urls>"]
+    }
+  ]
+}
