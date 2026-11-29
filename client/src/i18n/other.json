@@ -4,7 +4,36 @@
   "nav": {
     "chat": "Gothbaat",
     "settings": "Settings",
-    "logout": "Bahar niklo"
+    "logout": "Bahar niklo",
+    "howItWorks": "Kaisan kaam karis",
+    "languages": "Boli",
+    "login": "Login",
+    "start": "Shuru karao"
+  },
+  "landing": {
+    "headline": "SPEAK. FILL. DONE.",
+    "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
+    "nodes": {
+      "scheme": "Scheme",
+      "profile": "Profile",
+      "draft": "Draft",
+      "portal": "Portal"
+    },
+    "stats": {
+      "schemesLabel": "Sarkari yojana",
+      "languagesLabel": "Boli vikalp",
+      "typingLabel": "Likhna zaroori nahi"
+    },
+    "howTitleFirst": "Bina jhanjhat,",
+    "howTitleMuted": "sirf chaar kadam ma form taiyaar.",
+    "steps": [
+      { "title": "Speak", "desc": "Chhattisgarhi, Hindi, Hinglish ya English ma gothiyao." },
+      { "title": "Match", "desc": "Aapke jankari ke hisaab le sahi yojana milhi." },
+      { "title": "Review", "desc": "Ek-ek sawaal aau bol ke poora form sunao." },
+      { "title": "Autofill", "desc": "Portal Helper ya Chrome extension le seedha form bharao." }
+    ],
+    "ctaText": "Start by speaking",
+    "ctaBtn": "Bol ke Shuru Karao"
   },
   "auth": {
     "loginTitle": "JanSahayak ma Login karao",
@@ -21,7 +50,7 @@
       "hi": "Hindi",
       "hinglish": "Hinglish",
       "en": "English",
-      "other": "Chhattisgarhi / Regional"
+      "other": "Chhattisgarhi"
     }
   },
   "chat": {
@@ -32,15 +61,21 @@
     "askUserDetails": "Koi baat nahi. Apan naav, umar, rajya, kaam aau aamdani batao, main sahi yojana khojhun.",
     "draftBanao": "Draft banao",
     "send": "Bhejo",
-    "micStart": "Bolo",
+    "micStart": "Bolna shuru karao",
     "micStop": "Mic band",
     "listening": "Sunat haon...",
+    "processing": "Samjhat haon...",
+    "speaking": "Bolat haon...",
+    "handsFree": "Hands-free",
+    "backupVoice": "backup voice",
     "autoSendOn": "3 sec chup rahe ma apne-aap bhej dehi",
     "autoSendPaused": "Likh ke bhejo: Send dabao",
     "inputPlaceholder": "Bolo ya ehan likho...",
-    "requiredFieldsTitle": "Yojana ke zaroori jankari",
+    "yourForm": "Aapke form",
+    "progressOf": "{filled} / {total}",
+    "requiredFieldsTitle": "Aapke form",
     "noSchemeYet": "Yojana chune ke baad ehan jankari dikhhi.",
-    "showFieldsDrawer": "Form jankari dekho",
+    "showFieldsDrawer": "Aapke form",
     "hideFieldsDrawer": "Band karao",
     "filled": "Bharage",
     "pending": "Baad ma",
@@ -55,10 +90,17 @@
     "readBackAsk": "Kya yeh sahi hai?",
     "draftSavedMsg": "Draft save ho ge he! Ab Portal Helper khol sakat ho.",
     "selectCardPrompt": "Aap bar yeh yojana sahi he. Tap karao ya bolo: pehla, dusra...",
-    "schemeSelectedPrefix": "Chuni gayi yojana:"
+    "schemeSelectedPrefix": "Chuni gayi yojana:",
+    "confirmRisky": {
+      "name": "Ka aapke naav {value} he?",
+      "annual_income": "Ka aapke salana aamdani {value} rupaiya he?",
+      "land_acres": "Ka aapke paas {value} acre zameen he?",
+      "bank_account": "Ka aapke bank khata number {value} he?",
+      "ifsc": "Ka aapke IFSC code {value} he?"
+    }
   },
   "settings": {
-    "title": "Profile aau Boli Settings",
+    "title": "Profile & Settings",
     "subtitle": "Yeh jankari agla form apne-aap bhare ma madad karhi.",
     "saveBtn": "Profile Save karao",
     "savedMsg": "Profile save ho ge!",

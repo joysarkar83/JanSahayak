@@ -1,6 +1,9 @@
 import express from 'express';
 import { requireAuth } from '../middleware/auth.js';
+import Draft from '../models/Draft.js';
 import Scheme from '../models/Scheme.js';
+import User from '../models/User.js';
+import { processDialogueTurn } from '../services/dialogue.js';
 import { callLLMJson } from '../services/llm.js';
 import { fuzzyMatchScheme } from '../services/schemeMatcher.js';
 
@@ -183,6 +186,54 @@ Return STRICT JSON with exact structure:
   } catch (err) {
     console.error('Parse route error:', err);
     return res.status(500).json({ error: err.message || 'Failed to parse transcript' });
+  }
+});
+
+router.post('/turn', requireAuth, async (req, res) => {
+  try {
+    const { transcript = '', state = null } = req.body || {};
+    const schemes = await Scheme.find({}).lean();
+
+    const turnResult = await processDialogueTurn({
+      transcript,
+      state,
+      schemes
+    });
+
+    // Sync confirmed profile and draft to MongoDB
+    const nextState = turnResult.state;
+    if (nextState?.profile) {
+      await User.findByIdAndUpdate(req.userId, {
+        $set: { profile: nextState.profile }
+      });
+    }
+
+    if (nextState?.selectedSchemeId) {
+      let draft = null;
+      if (nextState.draftId && nextState.draftId !== 'local') {
+        draft = await Draft.findOne({ _id: nextState.draftId, userId: req.userId });
+      }
+      if (draft) {
+        draft.schemeId = nextState.selectedSchemeId;
+        draft.fields = nextState.draftFields || {};
+        draft.pendingFields = nextState.pendingFields || [];
+        draft.markModified('fields');
+        await draft.save();
+      } else {
+        draft = await Draft.create({
+          userId: req.userId,
+          schemeId: nextState.selectedSchemeId,
+          fields: nextState.draftFields || {},
+          pendingFields: nextState.pendingFields || []
+        });
+      }
+      nextState.draftId = String(draft._id);
+    }
+
+    return res.json(turnResult);
+  } catch (err) {
+    console.error('Turn route error:', err);
+    return res.status(500).json({ error: err.message || 'Failed to process chat turn' });
   }
 });
 

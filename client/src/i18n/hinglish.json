@@ -4,7 +4,36 @@
   "nav": {
     "chat": "Baatcheet",
     "settings": "Settings",
-    "logout": "Log out"
+    "logout": "Log out",
+    "howItWorks": "How it works",
+    "languages": "Languages",
+    "login": "Log in",
+    "start": "Start"
+  },
+  "landing": {
+    "headline": "SPEAK. FILL. DONE.",
+    "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
+    "nodes": {
+      "scheme": "Scheme",
+      "profile": "Profile",
+      "draft": "Draft",
+      "portal": "Portal"
+    },
+    "stats": {
+      "schemesLabel": "Central & state schemes",
+      "languagesLabel": "Voice & UI languages",
+      "typingLabel": "Typing required"
+    },
+    "howTitleFirst": "Bina mushkil,",
+    "howTitleMuted": "sirf chaar kadam mein form taiyaar.",
+    "steps": [
+      { "title": "Speak", "desc": "Hindi, Hinglish, English ya Chhattisgarhi mein apni baat bolein." },
+      { "title": "Match", "desc": "System turant sahi sarkari yojanaon ki eligibility match karta hai." },
+      { "title": "Review", "desc": "Ek-ek karke sawaal aur bolkar read-back verification." },
+      { "title": "Autofill", "desc": "Portal Helper ya Chrome extension se ek click mein form bharein." }
+    ],
+    "ctaText": "Start by speaking",
+    "ctaBtn": "Open Voice Assistant"
   },
   "auth": {
     "loginTitle": "JanSahayak mein Login karein",
@@ -18,10 +47,10 @@
     "toSignup": "Naya account banana hai? Sign up karein",
     "toLogin": "Pehle se account hai? Login karein",
     "languages": {
-      "hi": "Hindi (हिन्दी)",
+      "hi": "Hindi",
       "hinglish": "Hinglish",
       "en": "English",
-      "other": "Chhattisgarhi / Other regional language"
+      "other": "Other"
     }
   },
   "chat": {
@@ -32,15 +61,21 @@
     "askUserDetails": "Koi baat nahi. Apna naam, umar, rajya, kaam aur aay ke baare mein bataiye, main sahi yojana dhoondhunga.",
     "draftBanao": "Draft banao",
     "send": "Send",
-    "micStart": "Bolna shuru karein",
-    "micStop": "Mic band karein",
+    "micStart": "Tap mic to speak",
+    "micStop": "Stop listening",
     "listening": "Sun raha hoon...",
-    "autoSendOn": "3 sec chup rehne par auto-send hoga",
-    "autoSendPaused": "Typing mode: Send dabaein",
+    "processing": "Samajh raha hoon...",
+    "speaking": "Bol raha hoon...",
+    "handsFree": "Hands-free",
+    "backupVoice": "backup voice",
+    "autoSendOn": "3s chup rehne par auto-send",
+    "autoSendPaused": "Type mode: Send dabaein",
     "inputPlaceholder": "Bolein ya yahan likhein...",
-    "requiredFieldsTitle": "Yojana ke zaroori details",
+    "yourForm": "Your form",
+    "progressOf": "{filled} of {total}",
+    "requiredFieldsTitle": "Your form",
     "noSchemeYet": "Yojana chunne ke baad yahan zaroori fields dikhengi.",
-    "showFieldsDrawer": "Form fields dekhein",
+    "showFieldsDrawer": "Your form",
     "hideFieldsDrawer": "Band karein",
     "filled": "Bhara hua",
     "pending": "Pending",
@@ -55,10 +90,17 @@
     "readBackAsk": "Kya yeh sahi hai?",
     "draftSavedMsg": "Aapka draft save ho gaya hai! Ab aap Portal Helper khol sakte hain.",
     "selectCardPrompt": "Aapke liye yeh yojanaayein match hui hain. Tap karein ya bolein: pehla, dusra...",
-    "schemeSelectedPrefix": "Chuni gayi yojana:"
+    "schemeSelectedPrefix": "Chuni gayi yojana:",
+    "confirmRisky": {
+      "name": "Kya aapka naam {value} hai?",
+      "annual_income": "Kya aapki aay {value} rupaye hai?",
+      "land_acres": "Kya aapke paas {value} acre zameen hai?",
+      "bank_account": "Kya aapka bank khata number {value} hai?",
+      "ifsc": "Kya aapka IFSC code {value} hai?"
+    }
   },
   "settings": {
-    "title": "Profile aur Bhasha Settings",
+    "title": "Profile & Settings",
     "subtitle": "Yeh details har naye form ko pehle se bharne mein madad karengi.",
     "saveBtn": "Profile Save karein",
     "savedMsg": "Profile save ho gayi!",

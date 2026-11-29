@@ -4,7 +4,36 @@
   "nav": {
     "chat": "Chat",
     "settings": "Settings",
-    "logout": "Log out"
+    "logout": "Log out",
+    "howItWorks": "How it works",
+    "languages": "Languages",
+    "login": "Log in",
+    "start": "Start"
+  },
+  "landing": {
+    "headline": "SPEAK. FILL. DONE.",
+    "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
+    "nodes": {
+      "scheme": "Scheme",
+      "profile": "Profile",
+      "draft": "Draft",
+      "portal": "Portal"
+    },
+    "stats": {
+      "schemesLabel": "Seeded real schemes",
+      "languagesLabel": "Supported UI languages",
+      "typingLabel": "Typing required"
+    },
+    "howTitleFirst": "Zero paperwork stress,",
+    "howTitleMuted": "just four spoken steps to submit.",
+    "steps": [
+      { "title": "Speak", "desc": "Talk naturally in Hindi, Hinglish, English, or Chhattisgarhi." },
+      { "title": "Match", "desc": "Deterministic eligibility scoring picks your best-fitting schemes." },
+      { "title": "Review", "desc": "One spoken question at a time with full aloud read-back." },
+      { "title": "Autofill", "desc": "Copy in portal order or autofill directly with the Chrome extension." }
+    ],
+    "ctaText": "Start by speaking",
+    "ctaBtn": "Launch Voice Assistant"
   },
   "auth": {
     "loginTitle": "Log in to JanSahayak",
@@ -21,7 +50,7 @@
       "hi": "Hindi",
       "hinglish": "Hinglish",
       "en": "English",
-      "other": "Other regional language"
+      "other": "Other"
     }
   },
   "chat": {
@@ -32,15 +61,21 @@
     "askUserDetails": "No problem. Please tell me your name, age, state, occupation, and income so I can find the right scheme.",
     "draftBanao": "Draft banao",
     "send": "Send",
-    "micStart": "Start speaking",
-    "micStop": "Stop mic",
+    "micStart": "Tap mic to speak",
+    "micStop": "Stop listening",
     "listening": "Listening...",
+    "processing": "Thinking...",
+    "speaking": "Speaking...",
+    "handsFree": "Hands-free",
+    "backupVoice": "backup voice",
     "autoSendOn": "Auto-sends after 3s of silence",
     "autoSendPaused": "Typing mode: press Send",
     "inputPlaceholder": "Speak or type here...",
-    "requiredFieldsTitle": "Required Scheme Fields",
+    "yourForm": "Your form",
+    "progressOf": "{filled} of {total}",
+    "requiredFieldsTitle": "Your form",
     "noSchemeYet": "Select a scheme to see its required fields.",
-    "showFieldsDrawer": "View Required Fields",
+    "showFieldsDrawer": "Your form",
     "hideFieldsDrawer": "Close",
     "filled": "Filled",
     "pending": "Pending",
@@ -55,10 +90,17 @@
     "readBackAsk": "Kya yeh sahi hai?",
     "draftSavedMsg": "Your draft is saved! You can now open Portal Helper.",
     "selectCardPrompt": "Here are matching schemes for you. Tap one or say: pehla, dusra...",
-    "schemeSelectedPrefix": "Selected scheme:"
+    "schemeSelectedPrefix": "Selected scheme:",
+    "confirmRisky": {
+      "name": "Is your full name {value}?",
+      "annual_income": "Is your annual income {value} rupees?",
+      "land_acres": "Do you own {value} acres of land?",
+      "bank_account": "Is your bank account number {value}?",
+      "ifsc": "Is your IFSC code {value}?"
+    }
   },
   "settings": {
-    "title": "Profile & Language Settings",
+    "title": "Profile & Settings",
     "subtitle": "Saved details persist across sessions and prefill future drafts.",
     "saveBtn": "Save Profile",
     "savedMsg": "Profile saved successfully!",
