@@ -6,9 +6,21 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     super();
     this.sampleBuffer = [];
     this.levelCounter = 0;
+    this.paused = false;
+
     this.port.onmessage = (event) => {
-      if (event.data && event.data.type === 'flush') {
+      const msg = event.data;
+      if (!msg) return;
+      if (msg.type === 'flush') {
         this.flushRemaining();
+      } else if (msg.type === 'reset') {
+        this.sampleBuffer = [];
+        this.levelCounter = 0;
+      } else if (msg.type === 'pause') {
+        this.paused = Boolean(msg.paused);
+        if (this.paused) {
+          this.sampleBuffer = [];
+        }
       }
     };
   }
@@ -32,6 +44,10 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    if (this.paused) {
+      return true;
+    }
+
     const input = inputs[0];
     if (!input || !input[0] || input[0].length === 0) {
       return true;
@@ -45,12 +61,12 @@ class Pcm16kProcessor extends AudioWorkletProcessor {
     const rms = Math.sqrt(sumSq / channel.length);
 
     this.levelCounter++;
-    if (this.levelCounter >= 4) {
+    if (this.levelCounter >= 10) {
       this.levelCounter = 0;
       this.port.postMessage({ type: 'level', rms });
     }
 
-    // Resample from AudioContext sampleRate to 16000 Hz using linear interpolation
+    // Linear-interpolation resample from AudioContext sampleRate to 16000 Hz
     const ratio = sampleRate / TARGET_SAMPLE_RATE;
     const outputCount = Math.max(1, Math.floor(channel.length / ratio));
     for (let i = 0; i < outputCount; i++) {
