@@ -1,247 +1,241 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { FileText, ListChecks, Radio, Send } from 'lucide-react';
+import ChatTopBar from '../components/ChatTopBar.jsx';
 import FieldChecklist from '../components/FieldChecklist.jsx';
+import ProfileSummaryCard from '../components/ProfileSummaryCard.jsx';
+import SchemeCardList from '../components/SchemeCardList.jsx';
+import { Button, Chip, Input, Orb, Sheet } from '../components/ui/index.js';
 import { useChatSession } from '../hooks/useChatSession.js';
-import { getFieldLabel, getStrings } from '../i18n/index.js';
+import { getStrings } from '../i18n/index.js';
 
-export default function ChatPage({ user, onUserUpdate }) {
+export default function ChatPage({ user, onUserUpdate, onLogout }) {
   const language = user?.language || 'hinglish';
   const s = getStrings(language);
   const inputRef = useRef(null);
   const messagesEndRef = useRef(null);
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
-  const { dialogueState, messages, busy, networkNotice, flashedField, voice, sendTurn, selectSchemeCard } =
+  const { dialogueState, messages, busy, networkNotice, flashedField, voice, sendTurn, selectSchemeCard, changeLanguage } =
     useChatSession({ user, onUserUpdate, inputRef });
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  const handleFormSubmit = (e) => {
+  const handleSubmit = (e) => {
     e.preventDefault();
     if (!busy) voice.submitManualOrCurrent();
   };
 
   return (
-    <div className="flex flex-col lg:flex-row h-[calc(100vh-66px)] bg-slate-100">
-      <div className="flex-1 lg:w-[70%] flex flex-col min-h-0">
-        <div className="bg-white border-b border-slate-300 px-4 py-2.5 flex items-center justify-between gap-2">
-          <span className="text-sm font-semibold text-slate-700 truncate">
-            {dialogueState.selectedScheme ? dialogueState.selectedScheme.name : s.tagline}
-          </span>
-          <div className="flex items-center gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(true)}
-              className="lg:hidden px-3 py-2 rounded-lg bg-slate-200 text-slate-900 font-semibold text-sm"
-            >
-              {s.chat.showFieldsDrawer}
-            </button>
-            <button
-              type="button"
-              onClick={() => sendTurn(s.chat.draftBanao)}
-              className="px-4 py-2 rounded-lg bg-slate-900 text-white font-semibold text-sm"
-            >
-              {s.chat.draftBanao}
-            </button>
-          </div>
-        </div>
+    <div className="min-h-screen flex flex-col bg-bg text-ink">
+      <ChatTopBar user={user} onLanguageChange={changeLanguage} onLogout={onLogout} />
 
-        {networkNotice && (
-          <div className="bg-amber-100 px-4 py-2 text-sm font-semibold text-amber-950">
-            {networkNotice}
-          </div>
-        )}
-
-        <div className="flex-1 overflow-y-auto p-4 space-y-4" aria-live="polite">
-          {messages.map((m, idx) => {
-            const isLatest = idx === messages.length - 1;
-            return (
-              <div
-                key={m.id}
-                className={`flex flex-col ${m.role === 'user' ? 'items-end' : 'items-start'}`}
+      <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-6 pt-4 pb-0 min-h-0">
+        {/* Center Conversation Column */}
+        <div className="flex-1 flex flex-col min-h-0">
+          {/* Action bar */}
+          <div className="flex items-center justify-between gap-3 pb-3 border-b border-border">
+            <span className="text-sm text-muted truncate">
+              {dialogueState.selectedScheme ? dialogueState.selectedScheme.name : s.tagline}
+            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              <Button
+                variant="secondary"
+                className="lg:hidden px-4 text-sm"
+                onClick={() => setSheetOpen(true)}
               >
-                <div
-                  className={`max-w-[85%] rounded-2xl px-4 py-3 text-lg ${
-                    m.role === 'user'
-                      ? 'bg-white border border-slate-300 text-slate-900'
-                      : 'text-slate-900'
-                  }`}
-                >
-                  <p>{m.text}</p>
+                <ListChecks className="w-4 h-4" />
+                {s.chat.showFieldsDrawer}
+              </Button>
+              <Button
+                variant="secondary"
+                className="px-4 text-sm"
+                onClick={() => sendTurn(s.chat.draftBanao)}
+              >
+                <FileText className="w-4 h-4" />
+                {s.chat.draftBanao}
+              </Button>
+            </div>
+          </div>
+
+          {networkNotice && (
+            <div className="mt-3 rounded-[14px] bg-surface border border-danger/30 px-4 py-2.5 text-sm text-danger">
+              {networkNotice}
+            </div>
+          )}
+
+          {/* Messages */}
+          <div
+            className="flex-1 overflow-y-auto py-6 space-y-6 max-w-2xl w-full mx-auto"
+            aria-live="polite"
+          >
+            {messages.map((m, idx) => {
+              const isLatest = idx === messages.length - 1;
+              if (m.role === 'user') {
+                return (
+                  <div key={m.id} className="flex justify-end">
+                    <div className="max-w-[85%] bg-surface border border-border rounded-[20px] px-5 py-3 shadow-card text-[18px] leading-relaxed text-ink">
+                      {m.text}
+                    </div>
+                  </div>
+                );
+              }
+
+              return (
+                <div key={m.id} className="space-y-2">
+                  <p className="text-[18px] leading-relaxed text-ink">{m.text}</p>
 
                   {isLatest && m.ui?.quickReplies && dialogueState.stage === 'greeting' && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {m.ui.quickReplies.map((qr) => (
-                        <button
+                    <div className="pt-2 flex flex-wrap gap-2.5">
+                      {m.ui.quickReplies.map((qr, qIdx) => (
+                        <Button
                           key={qr.key}
-                          type="button"
+                          variant={qIdx === 0 ? 'primary' : 'secondary'}
                           onClick={() => sendTurn(qr.value)}
-                          className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold"
                         >
                           {qr.label}
-                        </button>
+                        </Button>
                       ))}
                     </div>
                   )}
 
                   {isLatest && m.ui?.confirm && dialogueState.stage === 'confirm_risky' && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <button
-                        type="button"
-                        onClick={() => sendTurn(s.chat.confirmYes)}
-                        className="px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-semibold"
-                      >
+                    <div className="pt-2 flex flex-wrap gap-2.5">
+                      <Button variant="primary" onClick={() => sendTurn(s.chat.confirmYes)}>
                         {s.chat.confirmYes}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => sendTurn(s.chat.confirmNo)}
-                        className="px-4 py-2 rounded-full bg-rose-600 text-white text-sm font-semibold"
-                      >
+                      </Button>
+                      <Button variant="secondary" onClick={() => sendTurn(s.chat.confirmNo)}>
                         {s.chat.confirmNo}
-                      </button>
+                      </Button>
                     </div>
                   )}
 
                   {m.ui?.cards && (
-                    <div className="mt-3 space-y-2">
-                      {m.ui.cards.map((card, cIdx) => (
-                        <button
-                          key={card.scheme.id}
-                          type="button"
-                          onClick={() => selectSchemeCard(cIdx)}
-                          className="w-full text-left p-3 rounded-xl bg-white border border-slate-300 hover:border-slate-900 transition"
-                        >
-                          <div className="font-bold text-base">
-                            {cIdx + 1}. {card.scheme.name}
-                          </div>
-                          <p className="text-sm text-slate-600 mt-1">{card.reason}</p>
-                        </button>
-                      ))}
-                    </div>
+                    <SchemeCardList
+                      cards={m.ui.cards}
+                      selectedSchemeId={dialogueState.selectedSchemeId}
+                      onSelect={selectSchemeCard}
+                    />
                   )}
 
                   {m.ui?.profileCard && (
-                    <div className="mt-3 bg-white border border-slate-300 rounded-xl p-3 space-y-2">
-                      <div className="font-bold text-base">{m.ui.profileCard.schemeName}</div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-sm">
-                        {m.ui.profileCard.fields.map((f) => (
-                          <div
-                            key={f.key}
-                            className={`p-2 rounded transition-colors ${
-                              flashedField === f.key ? 'bg-orange-100' : 'bg-slate-50'
-                            }`}
-                          >
-                            <span className="text-slate-600">{getFieldLabel(language, f.key)}: </span>
-                            <span className="font-semibold">
-                              {f.value !== null && f.value !== undefined && f.value !== ''
-                                ? String(f.value)
-                                : '—'}
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                      <div className="flex flex-wrap gap-2 pt-2">
-                        {dialogueState.stage === 'read_back' && (
-                          <button
-                            type="button"
-                            onClick={() => sendTurn(s.chat.confirmYes)}
-                            className="px-4 py-2 rounded-full bg-emerald-600 text-white text-sm font-semibold"
-                          >
-                            {s.chat.confirmYes}
-                          </button>
-                        )}
-                        <Link
-                          to={`/helper/${m.draftId || dialogueState.draftId || 'local'}`}
-                          className="px-4 py-2 rounded-full bg-slate-900 text-white text-sm font-semibold"
-                        >
-                          {s.chat.openHelper}
-                        </Link>
-                      </div>
-                    </div>
+                    <ProfileSummaryCard
+                      profileCard={m.ui.profileCard}
+                      flashedField={flashedField}
+                      language={language}
+                      showConfirm={dialogueState.stage === 'read_back'}
+                      draftId={m.draftId || dialogueState.draftId || 'local'}
+                      onConfirmYes={() => sendTurn(s.chat.confirmYes)}
+                    />
                   )}
                 </div>
+              );
+            })}
+            <div ref={messagesEndRef} />
+          </div>
+
+          {/* Bottom Dock */}
+          <div className="sticky bottom-0 bg-bg/95 backdrop-blur border-t border-border pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
+            <form onSubmit={handleSubmit} className="max-w-2xl w-full mx-auto space-y-2.5">
+              {/* Live gradient waveform + status chips */}
+              <div className="flex items-center justify-between gap-3 px-1">
+                <div className="flex items-center gap-1 h-5" aria-hidden="true">
+                  {voice.waveform.slice(0, 14).map((bar, i) => (
+                    <span
+                      key={i}
+                      style={{ height: `${Math.max(4, Math.min(20, Math.round(bar * 0.65)))}px` }}
+                      className={`w-1 rounded-full transition-all duration-75 ${
+                        voice.isListening || voice.isSpeaking ? 'orb-gradient' : 'bg-border'
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-2 text-xs text-muted">
+                    {voice.voiceState === 'listening'
+                      ? voice.manualEditMode
+                        ? s.chat.autoSendPaused
+                        : s.chat.listening
+                      : voice.voiceState === 'processing'
+                        ? s.chat.processing
+                        : voice.voiceState === 'speaking'
+                          ? s.chat.speaking
+                          : voice.voiceError || s.chat.micStart}
+                  </span>
+                </div>
+
+                {voice.usingBackupVoice && <Chip tone="muted">{s.chat.backupVoice}</Chip>}
               </div>
-            );
-          })}
-          <div ref={messagesEndRef} />
+
+              {/* Orb + Hands-free toggle + Pill Input + Conditional Send */}
+              <div className="flex items-center gap-3">
+                <Orb
+                  variant="dock"
+                  state={voice.voiceState}
+                  waveform={voice.waveform}
+                  onClick={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
+                  ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
+                />
+
+                <button
+                  type="button"
+                  onClick={voice.toggleHandsFree}
+                  aria-pressed={voice.handsFree}
+                  title={s.chat.handsFree}
+                  className={`min-h-[48px] px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 ${
+                    voice.handsFree
+                      ? 'bg-ink text-surface border-ink'
+                      : 'bg-surface text-muted border-border hover:text-ink'
+                  }`}
+                >
+                  <Radio className="w-3.5 h-3.5" />
+                  <span className="hidden sm:inline">{s.chat.handsFree}</span>
+                </button>
+
+                <Input
+                  ref={inputRef}
+                  pill
+                  value={voice.liveTranscript}
+                  onFocus={voice.pauseAutoSendForInput}
+                  onClick={voice.pauseAutoSendForInput}
+                  onChange={(e) => {
+                    voice.pauseAutoSendForInput();
+                    voice.setLiveTranscript(e.target.value);
+                  }}
+                  placeholder={s.chat.inputPlaceholder}
+                  className="flex-1"
+                />
+
+                {voice.manualEditMode && (
+                  <Button type="submit" variant="cta" disabled={busy} className="shrink-0">
+                    <Send className="w-4 h-4" />
+                    <span className="hidden sm:inline">{s.chat.send}</span>
+                  </Button>
+                )}
+              </div>
+            </form>
+          </div>
         </div>
 
-        <form onSubmit={handleFormSubmit} className="bg-white border-t border-slate-300 p-3 flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => (voice.isListening ? voice.stopListening() : voice.startListening())}
-            className="px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-semibold shrink-0"
-          >
-            {voice.isListening ? s.chat.micStop : s.chat.micStart}
-          </button>
-          <button
-            type="button"
-            onClick={voice.toggleHandsFree}
-            className="px-3 py-2 rounded-full border border-slate-300 text-xs font-semibold shrink-0"
-          >
-            {s.chat.handsFree}: {voice.handsFree ? 'ON' : 'OFF'}
-          </button>
-          {voice.usingBackupVoice && (
-            <span className="px-2 py-1 rounded-full bg-slate-200 text-xs font-semibold shrink-0">
-              {s.chat.backupVoice}
-            </span>
-          )}
-          <input
-            ref={inputRef}
-            type="text"
-            value={voice.liveTranscript}
-            onFocus={voice.pauseAutoSendForInput}
-            onClick={voice.pauseAutoSendForInput}
-            onChange={(e) => {
-              voice.pauseAutoSendForInput();
-              voice.setLiveTranscript(e.target.value);
-            }}
-            placeholder={s.chat.inputPlaceholder}
-            className="flex-1 border border-slate-300 rounded-full px-4 py-2.5 text-base outline-none"
+        {/* Desktop Right Panel: "Your form" */}
+        <aside className="hidden lg:block w-80 xl:w-96 shrink-0 pb-6 overflow-y-auto">
+          <FieldChecklist
+            scheme={dialogueState.selectedScheme}
+            draftFields={dialogueState.draftFields}
+            pendingFields={dialogueState.pendingFields}
+            language={language}
           />
-          {voice.manualEditMode && (
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-4 py-2.5 rounded-full bg-slate-900 text-white text-sm font-semibold shrink-0"
-            >
-              {busy ? '...' : s.chat.send}
-            </button>
-          )}
-        </form>
+        </aside>
       </div>
 
-      <aside className="hidden lg:block lg:w-[30%] bg-white border-l border-slate-200 overflow-y-auto">
+      {/* Mobile Bottom Sheet */}
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={s.chat.yourForm}>
         <FieldChecklist
           scheme={dialogueState.selectedScheme}
           draftFields={dialogueState.draftFields}
           pendingFields={dialogueState.pendingFields}
           language={language}
         />
-      </aside>
-
-      {drawerOpen && (
-        <div className="lg:hidden fixed inset-0 z-40 bg-black/40 flex justify-end">
-          <div className="w-80 max-w-full bg-white h-full overflow-y-auto p-3">
-            <button
-              type="button"
-              onClick={() => setDrawerOpen(false)}
-              className="mb-2 px-3 py-1 rounded bg-slate-200 text-sm font-semibold"
-            >
-              {s.chat.hideFieldsDrawer}
-            </button>
-            <FieldChecklist
-              scheme={dialogueState.selectedScheme}
-              draftFields={dialogueState.draftFields}
-              pendingFields={dialogueState.pendingFields}
-              language={language}
-            />
-          </div>
-        </div>
-      )}
+      </Sheet>
     </div>
   );
 }

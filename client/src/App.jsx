@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import Navbar from './components/Navbar.jsx';
 import ChatPage from './pages/ChatPage.jsx';
 import HelperPage from './pages/HelperPage.jsx';
+import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
@@ -39,7 +39,7 @@ export default function App() {
 
   if (checking) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-100 text-xl font-bold text-slate-900">
+      <div className="min-h-screen flex items-center justify-center bg-bg text-ink text-lg font-medium">
         Loading JanSahayak...
       </div>
     );
@@ -47,25 +47,44 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      {user ? (
-        <div className="min-h-screen flex flex-col bg-slate-100">
-          <Navbar user={user} onLogout={handleLogout} />
-          <main className="flex-1">
-            <Routes>
-              <Route path="/" element={<ChatPage user={user} onUserUpdate={setUser} />} />
-              <Route path="/settings" element={<SettingsPage user={user} onUserUpdate={setUser} />} />
-              <Route path="/helper/:draftId" element={<HelperPage user={user} />} />
-              <Route path="*" element={<Navigate to="/" replace />} />
-            </Routes>
-          </main>
-        </div>
-      ) : (
-        <Routes>
-          <Route path="/login" element={<LoginPage onAuthSuccess={setUser} />} />
-          <Route path="/signup" element={<SignupPage onAuthSuccess={setUser} />} />
-          <Route path="*" element={<Navigate to="/login" replace />} />
-        </Routes>
-      )}
+      <Routes>
+        <Route path="/" element={<LandingPage user={user} />} />
+        <Route
+          path="/login"
+          element={user ? <Navigate to="/chat" replace /> : <LoginPage onAuthSuccess={setUser} />}
+        />
+        <Route
+          path="/signup"
+          element={user ? <Navigate to="/chat" replace /> : <SignupPage onAuthSuccess={setUser} />}
+        />
+        <Route
+          path="/chat"
+          element={
+            user ? (
+              <ChatPage user={user} onUserUpdate={setUser} onLogout={handleLogout} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            user ? (
+              <SettingsPage user={user} onUserUpdate={setUser} onLogout={handleLogout} />
+            ) : (
+              <Navigate to="/login" replace />
+            )
+          }
+        />
+        <Route
+          path="/helper/:draftId"
+          element={
+            user ? <HelperPage user={user} onLogout={handleLogout} /> : <Navigate to="/login" replace />
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </BrowserRouter>
   );
 }

@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { apiRequest, getDraftLocal } from '../utils/api.js';
+import { ArrowLeft, ArrowUpRight, Check, Copy, Volume2 } from 'lucide-react';
+import ChatTopBar from '../components/ChatTopBar.jsx';
+import { Button, Card, Chip, DotNumber } from '../components/ui/index.js';
 import { getFieldLabel, getStrings } from '../i18n/index.js';
+import { apiRequest, getDraftLocal } from '../utils/api.js';
 
-export default function HelperPage({ user }) {
+export default function HelperPage({ user, onLogout }) {
   const { draftId } = useParams();
   const language = user?.language || 'hinglish';
   const s = getStrings(language);
@@ -66,102 +69,111 @@ export default function HelperPage({ user }) {
     window.speechSynthesis.speak(utt);
   }
 
-  if (loading) {
-    return <div className="max-w-3xl mx-auto p-6 text-xl font-bold">Loading...</div>;
-  }
-
-  if (!draft || !scheme) {
-    return (
-      <div className="max-w-3xl mx-auto p-6 space-y-4">
-        <p className="text-xl font-bold text-rose-800">{s.helper.notFound}</p>
-        <Link to="/" className="inline-block px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold">
-          {s.helper.backToChat}
-        </Link>
-      </div>
-    );
-  }
-
   return (
-    <div className="max-w-3xl mx-auto p-4 sm:p-6 space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-extrabold text-slate-950">{s.helper.title}</h1>
-          <p className="text-base font-bold text-indigo-800 mt-0.5">{scheme.name}</p>
-          <p className="text-sm text-slate-700 mt-1">{s.helper.subtitle}</p>
-        </div>
-        <div className="flex gap-2">
-          <a
-            href={scheme.portalUrl}
-            target="_blank"
-            rel="noreferrer"
-            className="px-4 py-2.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-extrabold text-sm border-2 border-slate-950"
-          >
-            {s.helper.openPortal} ↗
-          </a>
-          <Link
-            to="/"
-            className="px-4 py-2.5 rounded-xl bg-slate-900 text-white font-bold text-sm hover:bg-slate-800"
-          >
-            {s.helper.backToChat}
-          </Link>
-        </div>
-      </div>
+    <div className="min-h-screen bg-bg text-ink">
+      <ChatTopBar user={user} onLogout={onLogout} />
 
-      <div className="space-y-3">
-        {scheme.requiredFields.map((key, idx) => {
-          const val = draft.fields?.[key];
-          const hasVal = val !== undefined && val !== null && val !== '';
-          return (
-            <div
-              key={key}
-              className="bg-white border-2 border-slate-900 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-            >
+      <div className="max-w-2xl mx-auto p-4 sm:p-6">
+        {loading ? (
+          <Card className="p-8 text-center text-base text-muted">Loading...</Card>
+        ) : !draft || !scheme ? (
+          <Card className="p-8 space-y-4">
+            <p className="text-lg text-danger font-medium">{s.helper.notFound}</p>
+            <Link to="/chat">
+              <Button variant="primary">
+                <ArrowLeft className="w-4 h-4" />
+                {s.helper.backToChat}
+              </Button>
+            </Link>
+          </Card>
+        ) : (
+          <Card className="p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-start justify-between gap-4 pb-5 border-b border-border">
               <div>
-                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  #{idx + 1} · {key}
-                </div>
-                <div className="text-base font-bold text-slate-900">{getFieldLabel(language, key)}</div>
-                <div
-                  className={`text-xl font-extrabold mt-1 break-all ${
-                    hasVal ? 'text-slate-950' : 'text-amber-700 italic'
-                  }`}
-                >
-                  {hasVal ? String(val) : s.helper.emptyValue}
-                </div>
+                <h1 className="font-display uppercase text-2xl text-ink">{s.helper.title}</h1>
+                <p className="text-base font-medium text-ink mt-1">{scheme.name}</p>
+                <p className="text-sm text-muted mt-1">{s.helper.subtitle}</p>
               </div>
-
-              <div className="flex items-center gap-2 shrink-0">
-                <button
-                  type="button"
-                  disabled={!hasVal}
-                  onClick={() => handleCopy(key, val)}
-                  className="px-4 py-2.5 rounded-lg bg-slate-950 text-white font-bold text-sm disabled:opacity-40 hover:bg-slate-800"
-                >
-                  {copiedKey === key ? s.helper.copied : s.helper.copy}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleReadAloud(key, val)}
-                  className="px-4 py-2.5 rounded-lg bg-indigo-100 text-indigo-950 border-2 border-indigo-400 font-bold text-sm hover:bg-indigo-200"
-                >
-                  🔊 {s.helper.readAloud}
-                </button>
+              <div className="flex flex-wrap gap-2">
+                <a href={scheme.portalUrl} target="_blank" rel="noreferrer">
+                  <Button variant="cta">
+                    {s.helper.openPortal}
+                    <ArrowUpRight className="w-4 h-4" />
+                  </Button>
+                </a>
+                <Link to="/chat">
+                  <Button variant="secondary">
+                    <ArrowLeft className="w-4 h-4" />
+                    {s.helper.backToChat}
+                  </Button>
+                </Link>
               </div>
             </div>
-          );
-        })}
-      </div>
 
-      {scheme.requiredDocs?.length > 0 && (
-        <div className="bg-amber-50 border-2 border-amber-400 rounded-2xl p-4">
-          <h2 className="text-lg font-extrabold text-slate-950 mb-2">{s.helper.requiredDocsTitle}</h2>
-          <ul className="list-disc list-inside space-y-1 text-base font-medium text-slate-900">
-            {scheme.requiredDocs.map((doc) => (
-              <li key={doc}>{doc}</li>
-            ))}
-          </ul>
-        </div>
-      )}
+            <div className="divide-y divide-border">
+              {scheme.requiredFields.map((key, idx) => {
+                const val = draft.fields?.[key];
+                const hasVal = val !== undefined && val !== null && val !== '';
+                return (
+                  <div
+                    key={key}
+                    className="py-4 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <DotNumber value={String(idx + 1).padStart(2, '0')} className="text-xs text-muted" />
+                        <span className="text-sm text-muted">{getFieldLabel(language, key)}</span>
+                      </div>
+                      <div className="mt-1">
+                        {hasVal ? (
+                          <span className="text-lg font-medium text-ink break-all">
+                            {String(val)}
+                          </span>
+                        ) : (
+                          <Chip tone="accent">{s.helper.emptyValue}</Chip>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="primary"
+                        disabled={!hasVal}
+                        onClick={() => handleCopy(key, val)}
+                        className="px-4 text-sm"
+                      >
+                        {copiedKey === key ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
+                        {copiedKey === key ? s.helper.copied : s.helper.copy}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        onClick={() => handleReadAloud(key, val)}
+                        className="px-4 text-sm"
+                      >
+                        <Volume2 className="w-4 h-4" />
+                        {s.helper.readAloud}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {scheme.requiredDocs?.length > 0 && (
+              <div className="pt-5 border-t border-border">
+                <h2 className="font-display uppercase text-lg text-ink mb-3">
+                  {s.helper.requiredDocsTitle}
+                </h2>
+                <ul className="list-disc list-inside space-y-1.5 text-base text-ink/85">
+                  {scheme.requiredDocs.map((doc) => (
+                    <li key={doc}>{doc}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </Card>
+        )}
+      </div>
     </div>
   );
 }

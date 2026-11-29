@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { apiRequest, setAuthToken, setSavedUser } from '../utils/api.js';
+import { Button, Card, Input } from '../components/ui/index.js';
 import { getStrings } from '../i18n/index.js';
+import { apiRequest, setAuthToken, setSavedUser } from '../utils/api.js';
 
 export default function SignupPage({ onAuthSuccess }) {
   const navigate = useNavigate();
@@ -26,7 +27,7 @@ export default function SignupPage({ onAuthSuccess }) {
       setAuthToken(data.token);
       setSavedUser(data.user);
       onAuthSuccess(data.user);
-      navigate('/');
+      navigate('/chat');
     } catch (err) {
       setError(err.message);
     } finally {
@@ -35,66 +36,63 @@ export default function SignupPage({ onAuthSuccess }) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white border-2 border-slate-900 rounded-2xl p-6 shadow-lg">
-        <div className="flex items-center gap-2 mb-4">
-          <span className="h-10 w-10 rounded-lg bg-amber-400 text-slate-950 font-black text-xl flex items-center justify-center">
+    <div className="min-h-screen bg-bg text-ink flex flex-col items-center justify-center p-4">
+      <Card className="w-full max-w-md p-6 sm:p-8">
+        <Link to="/" className="flex items-center gap-2.5 min-h-[48px] mb-5">
+          <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-surface font-display text-sm uppercase">
             JS
           </span>
-          <h1 className="text-2xl font-extrabold text-slate-950">{s.appName}</h1>
-        </div>
+          <span className="font-display uppercase text-lg tracking-wide text-ink">{s.appName}</span>
+        </Link>
 
-        <h2 className="text-xl font-bold text-slate-900 mb-4">{s.auth.signupTitle}</h2>
+        <h1 className="font-display uppercase text-2xl text-ink mb-6">{s.auth.signupTitle}</h1>
 
         {error && (
-          <div className="mb-4 p-3 rounded-lg bg-rose-100 border-2 border-rose-500 text-rose-950 font-semibold text-base">
+          <div className="mb-4 p-3.5 rounded-[14px] bg-danger/10 border border-danger/30 text-danger text-sm font-medium">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-base font-bold text-slate-900 mb-1">{s.auth.name}</label>
-            <input
+            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.name}</label>
+            <Input
               type="text"
               required
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ramesh Kumar"
-              className="w-full border-2 border-slate-400 focus:border-slate-950 rounded-xl px-4 py-3 text-lg font-medium bg-white text-slate-950 outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-base font-bold text-slate-900 mb-1">{s.auth.phone}</label>
-            <input
+            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.phone}</label>
+            <Input
               type="tel"
               required
               value={phone}
               onChange={(e) => setPhone(e.target.value)}
               placeholder="9876543210"
-              className="w-full border-2 border-slate-400 focus:border-slate-950 rounded-xl px-4 py-3 text-lg font-medium bg-white text-slate-950 outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-base font-bold text-slate-900 mb-1">{s.auth.password}</label>
-            <input
+            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.password}</label>
+            <Input
               type="password"
               required
               minLength={6}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full border-2 border-slate-400 focus:border-slate-950 rounded-xl px-4 py-3 text-lg font-medium bg-white text-slate-950 outline-none"
             />
           </div>
 
           <div>
-            <label className="block text-base font-bold text-slate-900 mb-1">{s.auth.language}</label>
+            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.language}</label>
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="w-full border-2 border-slate-400 focus:border-slate-950 rounded-xl px-4 py-3 text-lg font-semibold bg-white text-slate-950 outline-none"
+              className="w-full min-h-[48px] border border-border rounded-[14px] px-4 py-2.5 text-base bg-surface text-ink focus:border-ink focus:outline-none"
             >
               <option value="hi">{s.auth.languages.hi}</option>
               <option value="hinglish">{s.auth.languages.hinglish}</option>
@@ -103,21 +101,17 @@ export default function SignupPage({ onAuthSuccess }) {
             </select>
           </div>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3.5 rounded-xl bg-slate-950 hover:bg-slate-800 text-white font-bold text-lg transition disabled:opacity-60"
-          >
+          <Button type="submit" variant="primary" disabled={loading} className="w-full">
             {loading ? '...' : s.auth.signupBtn}
-          </button>
+          </Button>
         </form>
 
-        <div className="mt-5 text-center">
-          <Link to="/login" className="text-base font-bold text-indigo-800 underline">
+        <div className="mt-6 text-center">
+          <Link to="/login" className="text-sm font-medium text-ink underline underline-offset-4">
             {s.auth.toLogin}
           </Link>
         </div>
-      </div>
+      </Card>
     </div>
   );
 }

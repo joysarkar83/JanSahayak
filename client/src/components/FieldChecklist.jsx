@@ -1,70 +1,94 @@
-import { getFieldLabel, getStrings } from '../i18n/index.js';
+import { Check, Clock } from 'lucide-react';
+import { getFieldLabel, getStrings, translateMessage } from '../i18n/index.js';
+import { Card, Chip } from './ui/index.js';
 
 export default function FieldChecklist({ scheme, draftFields = {}, pendingFields = [], language = 'hinglish' }) {
   const s = getStrings(language);
 
   if (!scheme) {
     return (
-      <div className="p-4 text-slate-700">
-        <h2 className="text-lg font-bold text-slate-950 mb-2">{s.chat.requiredFieldsTitle}</h2>
-        <p className="text-base text-slate-600">{s.chat.noSchemeYet}</p>
-      </div>
+      <Card className="p-6">
+        <h2 className="font-display text-lg uppercase tracking-wide text-ink mb-2">
+          {s.chat.yourForm}
+        </h2>
+        <p className="text-base text-muted">{s.chat.noSchemeYet}</p>
+      </Card>
     );
   }
 
+  const total = scheme.requiredFields.length;
+  const filledCount = scheme.requiredFields.filter((key) => {
+    const val = draftFields?.[key];
+    return val !== undefined && val !== null && val !== '';
+  }).length;
+  const pct = total > 0 ? Math.round((filledCount / total) * 100) : 0;
+
   return (
-    <div className="p-4">
-      <div className="mb-3 pb-3 border-b border-slate-300">
-        <h2 className="text-lg font-bold text-slate-950">{s.chat.requiredFieldsTitle}</h2>
-        <p className="text-sm font-semibold text-indigo-800 mt-1">{scheme.name}</p>
+    <Card className="p-5">
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h2 className="font-display text-lg uppercase tracking-wide text-ink">
+          {s.chat.yourForm}
+        </h2>
+        <span className="text-sm font-medium text-muted tabular-nums">
+          {translateMessage(language, 'chat.progressOf', { filled: filledCount, total })}
+        </span>
       </div>
 
-      <ul className="space-y-2">
+      <p className="text-sm text-muted mb-3 truncate">{scheme.name}</p>
+
+      {/* Thin progress bar */}
+      <div className="w-full h-1.5 bg-bg rounded-full overflow-hidden mb-5">
+        <div
+          className="h-full bg-ink rounded-full transition-all duration-300"
+          style={{ width: `${pct}%` }}
+        />
+      </div>
+
+      <ul className="divide-y divide-border">
         {scheme.requiredFields.map((fieldKey) => {
           const val = draftFields?.[fieldKey];
           const isFilled = val !== undefined && val !== null && val !== '';
           const isPending = !isFilled && pendingFields.includes(fieldKey);
 
           return (
-            <li
-              key={fieldKey}
-              className={`p-3 rounded-lg border-2 ${
-                isFilled
-                  ? 'bg-emerald-50 border-emerald-300'
-                  : isPending
-                    ? 'bg-amber-50 border-amber-300'
-                    : 'bg-white border-slate-300'
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span
-                  className={`text-base font-semibold ${
-                    isFilled ? 'line-through text-emerald-900' : 'text-slate-950'
-                  }`}
-                >
-                  {getFieldLabel(language, fieldKey)}
-                </span>
-                <span
-                  className={`text-xs font-bold px-2 py-0.5 rounded-full ${
-                    isFilled
-                      ? 'bg-emerald-200 text-emerald-950'
-                      : isPending
-                        ? 'bg-amber-200 text-amber-950'
-                        : 'bg-slate-200 text-slate-800'
-                  }`}
-                >
-                  {isFilled ? s.chat.filled : isPending ? s.chat.pending : s.chat.missing}
-                </span>
-              </div>
-              {isFilled && (
-                <div className="text-sm font-medium text-emerald-900 mt-1 break-all">
-                  {String(val)}
+            <li key={fieldKey} className="py-3 first:pt-0 last:pb-0">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 border ${
+                      isFilled
+                        ? 'bg-success/10 border-success/30 text-success'
+                        : isPending
+                          ? 'bg-accent/10 border-accent/30 text-accent'
+                          : 'bg-bg border-border text-muted'
+                    }`}
+                  >
+                    {isFilled ? (
+                      <Check className="w-3.5 h-3.5" strokeWidth={2.5} />
+                    ) : isPending ? (
+                      <Clock className="w-3 h-3" />
+                    ) : null}
+                  </span>
+
+                  <span
+                    className={`text-base truncate ${
+                      isFilled ? 'line-through text-muted' : 'text-ink font-medium'
+                    }`}
+                  >
+                    {getFieldLabel(language, fieldKey)}
+                  </span>
                 </div>
+
+                {isPending && <Chip tone="accent">{s.chat.pending}</Chip>}
+              </div>
+
+              {isFilled && (
+                <div className="pl-7 mt-0.5 text-sm text-ink/80 break-all">{String(val)}</div>
               )}
             </li>
           );
         })}
       </ul>
-    </div>
+    </Card>
   );
 }
