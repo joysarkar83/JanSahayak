@@ -166,29 +166,44 @@ fillBtn.addEventListener('click', async () => {
     }
 
     await chrome.scripting.executeScript({
-      target: { tabId: tab.id },
+      target: { tabId: tab.id, allFrames: true },
       files: ['content.js']
     });
 
-    chrome.tabs.sendMessage(
-      tab.id,
-      {
-        type: 'JANSAHAYAK_FILL',
-        draft: currentDraft,
-        scheme: currentScheme,
-        fieldMap: schemeFieldMap
+    const frameResults = await chrome.scripting.executeScript({
+      target: { tabId: tab.id, allFrames: true },
+      func: (payload) => {
+        if (typeof window.__janSahayakFill === 'function') {
+          return window.__janSahayakFill(payload);
+        }
+        return { filled: 0, total: payload.scheme?.requiredFields?.length || 0 };
       },
-      (response) => {
-        if (chrome.runtime.lastError) {
-          showError(draftErrorEl, chrome.runtime.lastError.message);
-          return;
+      args: [
+        {
+          draft: currentDraft,
+          scheme: currentScheme,
+          fieldMap: schemeFieldMap,
+          showBanner: false
         }
-        if (response) {
-          fillStatusEl.textContent = `Filled ${response.filled} of ${response.total}. Please verify before submitting.`;
-          fillStatusEl.classList.remove('hidden');
+      ]
+    });
+
+    const totalFilled = frameResults.reduce((acc, item) => acc + (item.result?.filled || 0), 0);
+    const totalFields = currentScheme.requiredFields.length;
+
+    // Show unified on-page banner in the top frame
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: (filled, total) => {
+        if (typeof window.__janSahayakShowBanner === 'function') {
+          window.__janSahayakShowBanner(filled, total);
         }
-      }
-    );
+      },
+      args: [totalFilled, totalFields]
+    });
+
+    fillStatusEl.textContent = `Filled ${totalFilled} of ${totalFields}. Please verify before submitting.`;
+    fillStatusEl.classList.remove('hidden');
   } catch (err) {
     showError(draftErrorEl, err.message);
   }
