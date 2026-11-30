@@ -1,17 +1,19 @@
 /** @type {import('tailwindcss').Config} */
 export default {
+  darkMode: 'class',
   content: ['./index.html', './src/**/*.{js,jsx}'],
   theme: {
     extend: {
       colors: {
-        bg: '#F3F2EE',
-        surface: '#FFFFFF',
-        ink: '#0E0E0E',
-        muted: '#8B8B86',
-        border: '#E4E2DB',
-        accent: '#FF5B2E',
-        success: '#16A34A',
-        danger: '#DC2626'
+        bg: 'rgb(var(--c-bg) / <alpha-value>)',
+        surface: 'rgb(var(--c-surface) / <alpha-value>)',
+        panel: 'rgb(var(--c-panel) / <alpha-value>)',
+        ink: 'rgb(var(--c-ink) / <alpha-value>)',
+        muted: 'rgb(var(--c-muted) / <alpha-value>)',
+        border: 'rgb(var(--c-border) / <alpha-value>)',
+        accent: 'rgb(var(--c-accent) / <alpha-value>)',
+        success: 'rgb(var(--c-success) / <alpha-value>)',
+        danger: 'rgb(var(--c-danger) / <alpha-value>)'
       },
       fontFamily: {
         // Doto stays for Latin display only
@@ -34,11 +36,11 @@ export default {
         script: ['var(--font-script)', '"Inter"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif']
       },
       borderRadius: {
-        card: '20px',
+        card: '24px',
         pill: '999px'
       },
       boxShadow: {
-        card: '0 1px 2px rgba(14, 14, 14, 0.04), 0 12px 32px rgba(14, 14, 14, 0.06)'
+        card: 'var(--shadow-card)'
       }
     }
   },

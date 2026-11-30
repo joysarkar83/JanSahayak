@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import LanguagePicker from '../components/LanguagePicker.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import { Button, Card, Input } from '../components/ui/index.js';
 import { useLanguageRuntime } from '../i18n/index.js';
 import { apiRequest, setAuthToken, setGlobalLanguage, setSavedUser } from '../utils/api.js';
 
-export default function SignupPage({ language = 'hinglish', onLanguageChange, onAuthSuccess }) {
+export default function SignupPage({
+  language = 'hinglish',
+  isDark = false,
+  onToggleTheme,
+  onLanguageChange,
+  onAuthSuccess
+}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next') || '/chat';
@@ -42,12 +49,15 @@ export default function SignupPage({ language = 'hinglish', onLanguageChange, on
   return (
     <div className="min-h-screen bg-bg text-ink flex flex-col items-center justify-center p-4">
       <Card className="w-full max-w-lg p-6 sm:p-8">
-        <Link to="/" className="flex items-center gap-2.5 min-h-[48px] mb-5">
-          <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-surface font-display text-sm uppercase">
-            JS
-          </span>
-          <span className="font-display uppercase text-lg tracking-wide text-ink">{s.appName}</span>
-        </Link>
+        <div className="flex justify-between items-center gap-2 mb-5">
+          <Link to="/" className="flex items-center gap-2.5 min-h-[48px]">
+            <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-bg font-display text-sm uppercase">
+              JS
+            </span>
+            <span className="font-display uppercase text-lg tracking-wide text-ink">{s.appName}</span>
+          </Link>
+          {onToggleTheme && <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />}
+        </div>
 
         <h1 className="text-2xl font-bold text-ink mb-6 text-start">{s.auth.signupTitle}</h1>
 

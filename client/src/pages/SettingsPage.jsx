@@ -24,6 +24,8 @@ const EXTRA_FIELDS = ['aadhaar_last4', 'bank_account', 'ifsc', 'ration_card_numb
 export default function SettingsPage({
   user,
   language: propLanguage,
+  isDark = false,
+  onToggleTheme,
   onLanguageChange,
   onUserUpdate,
   onLogout
@@ -79,6 +81,8 @@ export default function SettingsPage({
     <div className="min-h-screen bg-bg text-ink">
       <ChatTopBar
         user={{ ...user, language }}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
         onLanguageChange={onLanguageChange}
         onLogout={onLogout}
       />

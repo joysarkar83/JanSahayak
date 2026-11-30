@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
+import { useTheme } from './hooks/useTheme.js';
 import { useLanguageRuntime } from './i18n/index.js';
 import ChatPage from './pages/ChatPage.jsx';
 import HelperPage from './pages/HelperPage.jsx';
@@ -18,7 +19,15 @@ import {
   setSavedUser
 } from './utils/api.js';
 
-function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogout }) {
+function AnimatedRoutes({
+  user,
+  language,
+  isDark,
+  onToggleTheme,
+  onLanguageChange,
+  setUser,
+  handleLogout
+}) {
   const location = useLocation();
 
   return (
@@ -37,6 +46,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
               <LandingPage
                 user={user}
                 language={language}
+                isDark={isDark}
+                onToggleTheme={onToggleTheme}
                 onLanguageChange={onLanguageChange}
                 onLogout={handleLogout}
               />
@@ -50,6 +61,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
               ) : (
                 <LoginPage
                   language={language}
+                  isDark={isDark}
+                  onToggleTheme={onToggleTheme}
                   onLanguageChange={onLanguageChange}
                   onAuthSuccess={setUser}
                 />
@@ -64,6 +77,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
               ) : (
                 <SignupPage
                   language={language}
+                  isDark={isDark}
+                  onToggleTheme={onToggleTheme}
                   onLanguageChange={onLanguageChange}
                   onAuthSuccess={setUser}
                 />
@@ -77,6 +92,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
                 <ChatPage
                   user={user}
                   language={language}
+                  isDark={isDark}
+                  onToggleTheme={onToggleTheme}
                   onLanguageChange={onLanguageChange}
                   onUserUpdate={setUser}
                   onLogout={handleLogout}
@@ -93,6 +110,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
                 <SettingsPage
                   user={user}
                   language={language}
+                  isDark={isDark}
+                  onToggleTheme={onToggleTheme}
                   onLanguageChange={onLanguageChange}
                   onUserUpdate={setUser}
                   onLogout={handleLogout}
@@ -109,6 +128,8 @@ function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogou
                 <HelperPage
                   user={user}
                   language={language}
+                  isDark={isDark}
+                  onToggleTheme={onToggleTheme}
                   onLanguageChange={onLanguageChange}
                   onLogout={handleLogout}
                 />
@@ -128,6 +149,7 @@ export default function App() {
   const [user, setUser] = useState(() => getSavedUser());
   const [language, setLanguage] = useState(() => getGlobalLanguage(getSavedUser()));
   const [checking, setChecking] = useState(() => Boolean(getAuthToken()));
+  const { isDark, toggleTheme } = useTheme();
 
   useLanguageRuntime(language);
 
@@ -203,6 +225,8 @@ export default function App() {
         <AnimatedRoutes
           user={user}
           language={language}
+          isDark={isDark}
+          onToggleTheme={toggleTheme}
           onLanguageChange={handleGlobalLanguageChange}
           setUser={setUser}
           handleLogout={handleLogout}

@@ -10,7 +10,6 @@ const VERTEX_SHADER = /* glsl */ `
   varying vec3 vViewPosition;
   varying float vDisplacement;
 
-  // Compact 3D Simplex Noise (Ashima Arts / Stefan Gustavson)
   vec3 mod289(vec3 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
   vec4 mod289(vec4 x) { return x - floor(x * (1.0 / 289.0)) * 289.0; }
   vec4 permute(vec4 x) { return mod289(((x * 34.0) + 1.0) * x); }
@@ -75,6 +74,7 @@ const VERTEX_SHADER = /* glsl */ `
 const FRAGMENT_SHADER = /* glsl */ `
   uniform float uTime;
   uniform float uLevel;
+  uniform float uDark;
   varying vec3 vNormal;
   varying vec3 vViewPosition;
   varying float vDisplacement;
@@ -84,31 +84,42 @@ const FRAGMENT_SHADER = /* glsl */ `
     vec3 norm = normalize(vNormal);
     float fresnel = pow(1.0 - max(0.0, dot(viewDir, norm)), 2.2);
 
-    vec3 cViolet = vec3(0.427, 0.298, 1.000); // #6D4CFF
-    vec3 cMagenta = vec3(0.851, 0.275, 0.937); // #D946EF
-    vec3 cOrange = vec3(1.000, 0.478, 0.180);  // #FF7A2E
+    vec3 obsidianDeep = vec3(0.063, 0.063, 0.063); // #101010
+    vec3 obsidianMid  = vec3(0.210, 0.200, 0.185);
+    vec3 ivoryLight   = vec3(0.953, 0.941, 0.914); // #F3F0E9
+    vec3 ivoryWarm    = vec3(0.840, 0.815, 0.760);
+    vec3 emberAccent  = vec3(1.000, 0.357, 0.180); // #FF5B2E
 
-    float gradT = clamp(0.5 + 0.5 * sin(vNormal.y * 2.1 + vDisplacement * 1.8 + uTime * 0.35), 0.0, 1.0);
-    vec3 midMix = mix(cViolet, cMagenta, smoothstep(0.0, 0.55, gradT));
-    vec3 baseColor = mix(midMix, cOrange, smoothstep(0.45, 1.0, gradT));
+    float gradT = clamp(0.5 + 0.5 * sin(vNormal.y * 2.3 + vDisplacement * 1.9 + uTime * 0.35), 0.0, 1.0);
 
-    // Soft rim glow intensified by speech/mic level
-    vec3 rimColor = mix(cMagenta, vec3(1.0, 0.92, 0.88), 0.35 + uLevel * 0.35);
-    vec3 finalColor = mix(baseColor, rimColor, fresnel * (0.72 + uLevel * 0.28));
-    finalColor += rimColor * fresnel * (0.28 + uLevel * 0.35);
+    vec3 lightPalette = mix(obsidianDeep, obsidianMid, smoothstep(0.0, 0.72, gradT));
+    lightPalette = mix(lightPalette, ivoryWarm, smoothstep(0.7, 1.0, gradT) * 0.42);
 
-    gl_FragColor = vec4(finalColor, 0.96);
+    vec3 darkPalette = mix(ivoryWarm, ivoryLight, smoothstep(0.0, 0.78, gradT));
+    darkPalette = mix(darkPalette, obsidianMid, smoothstep(0.75, 1.0, gradT) * 0.25);
+
+    vec3 baseColor = mix(lightPalette, darkPalette, uDark);
+
+    vec3 rimTarget = mix(ivoryLight, obsidianMid, uDark * 0.25);
+    vec3 rimColor = mix(rimTarget, emberAccent, clamp(0.18 + uLevel * 0.65, 0.0, 0.85));
+
+    vec3 finalColor = mix(baseColor, rimColor, fresnel * (0.72 + uLevel * 0.26));
+    finalColor += rimColor * fresnel * (0.22 + uLevel * 0.35);
+
+    gl_FragColor = vec4(finalColor, 0.97);
   }
 `;
 
 /**
- * Reusable 3D audio-reactive orb + ~400 dot-matrix orbital ring particles.
+ * Reusable 3D audio-reactive Obsidian & Ivory orb + ~400 dot-matrix orbital ring particles.
  */
 export default function Orb3D({
   state = 'idle',
   level = 0,
+  isDark = false,
   scrollProgressRef = null,
   pointerParallax = true,
+  pointerRef = null,
   scale = 1
 }) {
   const groupRef = useRef(null);
@@ -118,14 +129,19 @@ export default function Orb3D({
   const uniforms = useMemo(
     () => ({
       uTime: { value: 0 },
-      uAmplitude: { value: 0.06 },
+      uAmplitude: { value: 0.055 },
       uFrequency: { value: 1.45 },
-      uLevel: { value: 0 }
+      uLevel: { value: 0 },
+      uDark: { value: isDark ? 1 : 0 }
     }),
     []
   );
 
-  // ~400 dot-matrix particles arranged in a ring around the orb
+  useEffect(() => {
+    uniforms.uDark.value = isDark ? 1 : 0;
+    invalidate();
+  }, [isDark, uniforms, invalidate]);
+
   const ringPositions = useMemo(() => {
     const count = 400;
     const arr = new Float32Array(count * 3);
@@ -143,7 +159,6 @@ export default function Orb3D({
 
   const smoothedLevelRef = useRef(0);
 
-  // Request re-render when discrete state/level props update (helps demand frameloop)
   useEffect(() => {
     invalidate();
   }, [state, level, invalidate]);
@@ -156,7 +171,7 @@ export default function Orb3D({
     smoothedLevelRef.current += (targetLevel - smoothedLevelRef.current) * 0.18;
     uniforms.uLevel.value = smoothedLevelRef.current;
 
-    let targetAmp = 0.055;
+    let targetAmp = 0.05;
     let targetFreq = 1.35;
     if (state === 'listening') {
       targetAmp = 0.075 + smoothedLevelRef.current * 0.24;
@@ -175,14 +190,16 @@ export default function Orb3D({
     const scrollP = scrollProgressRef?.current ?? 0;
 
     if (groupRef.current) {
-      const spinSpeed = state === 'processing' ? 1.45 : 0.22;
+      const spinSpeed = state === 'processing' ? 1.45 : 0.24;
       groupRef.current.rotation.y += dt * spinSpeed;
 
       if (pointerParallax) {
-        const px = pointer.x * 0.18;
-        const py = pointer.y * 0.14;
-        groupRef.current.rotation.x += (py + scrollP * 0.65 - groupRef.current.rotation.x) * 0.08;
-        groupRef.current.rotation.z += (-px - groupRef.current.rotation.z) * 0.08;
+        const pxRaw = pointerRef?.current ? pointerRef.current.x : pointer.x;
+        const pyRaw = pointerRef?.current ? pointerRef.current.y : pointer.y;
+        const px = pxRaw * 0.26;
+        const py = pyRaw * 0.2;
+        groupRef.current.rotation.x += (py + scrollP * 0.5 - groupRef.current.rotation.x) * 0.1;
+        groupRef.current.rotation.z += (-px - groupRef.current.rotation.z) * 0.1;
       }
     }
 
@@ -194,13 +211,20 @@ export default function Orb3D({
     }
 
     if (scrollProgressRef) {
-      const targetZ = 4.2 - scrollP * 0.85;
-      const targetX = Math.sin(scrollP * Math.PI) * 0.45;
+      const targetZ = 4.2 - scrollP * 0.55;
+      const targetX = Math.sin(scrollP * Math.PI) * 0.35;
       camera.position.z += (targetZ - camera.position.z) * 0.08;
       camera.position.x += (targetX - camera.position.x) * 0.08;
       camera.lookAt(0, 0, 0);
     }
   });
+
+  const particleColor =
+    state === 'processing' || state === 'speaking'
+      ? '#FF5B2E'
+      : isDark
+        ? '#F3F0E9'
+        : '#101010';
 
   return (
     <group ref={groupRef} scale={scale}>
@@ -224,11 +248,11 @@ export default function Orb3D({
           />
         </bufferGeometry>
         <pointsMaterial
-          color={state === 'processing' ? '#FF5B2E' : '#8B5CF6'}
+          color={particleColor}
           size={0.032}
           sizeAttenuation
           transparent
-          opacity={0.75}
+          opacity={0.78}
         />
       </points>
     </group>

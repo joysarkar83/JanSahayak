@@ -9,6 +9,7 @@ import Orb3D from './Orb3D.jsx';
 export default function ChatDockCanvas({
   state = 'idle',
   level = 0,
+  isDark = false,
   onClick,
   ariaLabel = 'Toggle voice'
 }) {
@@ -38,13 +39,13 @@ export default function ChatDockCanvas({
           frameloop={isActive ? 'always' : 'demand'}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >
-          <Orb3D state={state} level={level} pointerParallax={false} scale={0.95} />
+          <Orb3D state={state} level={level} isDark={isDark} pointerParallax={false} scale={0.95} />
         </Canvas>
       </div>
 
       {state === 'idle' && (
         <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
-          <Mic className="w-6 h-6 text-surface drop-shadow" strokeWidth={2.2} />
+          <Mic className="w-6 h-6 text-bg drop-shadow" strokeWidth={2.2} />
         </span>
       )}
     </button>

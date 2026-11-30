@@ -145,7 +145,7 @@ function ConversationListPanel({
         <button
           type="button"
           onClick={onNew}
-          className="px-2.5 py-1.5 rounded-full bg-ink text-surface text-xs font-medium inline-flex items-center gap-1 hover:bg-ink/90 transition-colors"
+          className="px-2.5 py-1.5 rounded-full bg-ink text-bg text-xs font-medium inline-flex items-center gap-1 hover:bg-ink/90 transition-colors"
         >
           <Plus className="w-3.5 h-3.5" />
           New
@@ -213,6 +213,8 @@ function ConversationListPanel({
 export default function ChatPage({
   user,
   language: propLanguage,
+  isDark = false,
+  onToggleTheme,
   onLanguageChange,
   onUserUpdate,
   onLogout
@@ -337,7 +339,13 @@ export default function ChatPage({
   return (
     <div className="min-h-screen flex flex-col bg-bg text-ink">
       <ConfettiBurst active={showConfetti} />
-      <ChatTopBar user={{ ...user, language }} onLanguageChange={changeLanguage} onLogout={onLogout} />
+      <ChatTopBar
+        user={{ ...user, language }}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
+        onLanguageChange={changeLanguage}
+        onLogout={onLogout}
+      />
 
       <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-5 pt-4 pb-0 min-h-0">
         {/* Desktop Left Panel: Past Conversations & Drafts */}
@@ -456,9 +464,9 @@ export default function ChatPage({
                     transition={{ type: 'spring', stiffness: 360, damping: 28 }}
                     className="flex justify-end"
                   >
-                    <div className="max-w-[85%] bg-ink text-surface rounded-[20px] rounded-ee-[6px] px-4 py-3 shadow-card text-[17px] leading-relaxed flex items-center gap-2.5 text-start">
+                    <div className="max-w-[85%] bg-ink text-bg rounded-[20px] rounded-ee-[6px] px-4 py-3 shadow-card text-[17px] leading-relaxed flex items-center gap-2.5 text-start">
                       {m.fromVoice && (
-                        <AudioLines className="w-4 h-4 text-surface/75 shrink-0" aria-label="Voice message" />
+                        <AudioLines className="w-4 h-4 text-bg/75 shrink-0" aria-label="Voice message" />
                       )}
                       <span>{m.text}</span>
                     </div>
@@ -476,7 +484,7 @@ export default function ChatPage({
                 >
                   <div
                     aria-hidden="true"
-                    className="w-8 h-8 rounded-full orb-gradient shrink-0 mt-1 flex items-center justify-center text-surface text-xs font-bold shadow-sm"
+                    className="w-8 h-8 rounded-full orb-gradient shrink-0 mt-1 flex items-center justify-center text-bg text-xs font-bold shadow-sm"
                   >
                     S
                   </div>
@@ -618,7 +626,7 @@ export default function ChatPage({
               <div className="flex items-start gap-3">
                 <div
                   aria-hidden="true"
-                  className="w-8 h-8 rounded-full orb-gradient shrink-0 flex items-center justify-center text-surface text-xs font-bold"
+                  className="w-8 h-8 rounded-full orb-gradient shrink-0 flex items-center justify-center text-bg text-xs font-bold"
                 >
                   S
                 </div>
@@ -690,6 +698,7 @@ export default function ChatPage({
                     <ChatDockCanvas
                       state={effectiveOrbState}
                       level={effectiveOrbLevel}
+                      isDark={isDark}
                       onClick={handleOrbClick}
                       ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
                     />
@@ -711,7 +720,7 @@ export default function ChatPage({
                   title={s.chat.handsFree}
                   className={`min-h-[48px] px-3.5 rounded-full border text-xs font-medium inline-flex items-center gap-1.5 transition-colors shrink-0 ${
                     voice.handsFree
-                      ? 'bg-ink text-surface border-ink'
+                      ? 'bg-ink text-bg border-ink'
                       : 'bg-surface text-muted border-border hover:text-ink'
                   }`}
                 >
@@ -751,7 +760,7 @@ export default function ChatPage({
               type="button"
               onClick={() => setRightTab('form')}
               className={`min-h-[36px] rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                rightTab === 'form' ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
+                rightTab === 'form' ? 'bg-ink text-bg' : 'text-muted hover:text-ink'
               }`}
             >
               <ListChecks className="w-3.5 h-3.5" />
@@ -761,7 +770,7 @@ export default function ChatPage({
               type="button"
               onClick={() => setRightTab('profile')}
               className={`min-h-[36px] rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
-                rightTab === 'profile' ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
+                rightTab === 'profile' ? 'bg-ink text-bg' : 'text-muted hover:text-ink'
               }`}
             >
               <UserCheck className="w-3.5 h-3.5" />

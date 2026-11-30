@@ -115,13 +115,13 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
                     dir={lang.dir}
                     className={`min-h-[56px] flex items-center gap-2.5 px-3 py-2 rounded-[14px] border text-start transition-colors ${
                       isActive
-                        ? 'border-ink bg-ink text-surface'
+                        ? 'border-ink bg-ink text-bg'
                         : 'border-border bg-bg/40 text-ink hover:border-ink/40 hover:bg-bg'
                     }`}
                   >
                     <span
                       className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-base font-bold shrink-0 ${
-                        isActive ? 'bg-surface/15 text-surface' : 'bg-surface border border-border text-ink'
+                        isActive ? 'bg-bg/15 text-bg' : 'bg-surface border border-border text-ink'
                       }`}
                       aria-hidden="true"
                     >
@@ -131,7 +131,7 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
                       <span className="text-sm font-semibold leading-tight truncate">
                         {lang.nativeName}
                       </span>
-                      <span className={`text-[11px] truncate ${isActive ? 'text-surface/75' : 'text-muted'}`}>
+                      <span className={`text-[11px] truncate ${isActive ? 'text-bg/75' : 'text-muted'}`}>
                         {lang.englishName}
                       </span>
                     </span>
@@ -157,10 +157,10 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
           if (next) setTimeout(() => searchRef.current?.focus(), 50);
           else setQuery('');
         }}
-        className={`min-h-[44px] px-3.5 py-1.5 rounded-full border text-sm font-medium inline-flex items-center gap-2 transition-colors ${
+        className={`min-h-[40px] px-3.5 py-1.5 rounded-full border text-sm font-medium inline-flex items-center gap-2 transition-colors ${
           open
-            ? 'border-ink bg-ink text-surface'
-            : 'border-border bg-surface text-ink hover:border-ink/40'
+            ? 'border-ink bg-ink text-bg'
+            : 'border-border bg-bg/70 text-ink hover:border-ink/40'
         }`}
         aria-expanded={open}
         aria-label={pk.title || 'Choose your language'}

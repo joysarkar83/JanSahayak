@@ -27,7 +27,7 @@ export default function ProfileSummaryCard({
             <div
               key={f.key}
               className={`rounded-[14px] border border-border px-3.5 py-2.5 transition-colors duration-300 ${
-                isFlashed ? 'bg-[#FFF1EB] border-accent/40' : 'bg-bg/50'
+                isFlashed ? 'bg-accent/15 border-accent/50' : 'bg-bg/50'
               }`}
             >
               <div className="text-xs text-muted">{getFieldLabel(language, f.key)}</div>

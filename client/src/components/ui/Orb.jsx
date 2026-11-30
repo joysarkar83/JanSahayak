@@ -10,25 +10,12 @@ export default function Orb({
   if (variant === 'hero') {
     return (
       <div className="relative inline-flex items-center justify-center">
-        <span className="pointer-events-none absolute w-[260px] h-[260px] rounded-full border border-border/80" />
-        <span className="pointer-events-none absolute w-[220px] h-[220px] rounded-full border border-border" />
-        <span className="pointer-events-none absolute w-[188px] h-[188px] rounded-full border border-ink/10" />
+        <span className="pointer-events-none absolute w-[220px] h-[220px] rounded-full border border-border/80" />
+        <span className="pointer-events-none absolute w-[184px] h-[184px] rounded-full border border-border" />
+        <span className="pointer-events-none absolute w-[156px] h-[156px] rounded-full border border-ink/15" />
 
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute w-[280px] h-16 flex items-center justify-center gap-1.5 opacity-30"
-        >
-          {[14, 28, 42, 24, 52, 34, 48, 60, 44, 58, 36, 50, 26, 40, 20, 14].map((h, i) => (
-            <span
-              key={i}
-              style={{ height: `${h}px` }}
-              className="w-1.5 rounded-full orb-gradient"
-            />
-          ))}
-        </div>
-
-        <div className="relative w-[160px] h-[160px] rounded-full orb-gradient orb-glow animate-orb-slow flex items-center justify-center">
-          <Mic className="w-10 h-10 text-surface" strokeWidth={1.75} />
+        <div className="relative w-[132px] h-[132px] rounded-full orb-gradient orb-glow animate-orb-slow flex items-center justify-center">
+          <Mic className="w-9 h-9 text-bg" strokeWidth={1.85} />
         </div>
       </div>
     );
@@ -60,13 +47,13 @@ export default function Orb({
                 <span
                   key={i}
                   style={{ height: `${height}px` }}
-                  className="w-1 rounded-full bg-surface transition-all duration-75"
+                  className="w-1 rounded-full bg-bg transition-all duration-75"
                 />
               );
             })}
           </span>
         ) : (
-          <Mic className="w-7 h-7 text-surface" strokeWidth={2} />
+          <Mic className="w-7 h-7 text-bg" strokeWidth={2} />
         )}
       </span>
     </button>

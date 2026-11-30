@@ -1,11 +1,18 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import LanguagePicker from '../components/LanguagePicker.jsx';
+import ThemeToggle from '../components/ThemeToggle.jsx';
 import { Button, Card, Input } from '../components/ui/index.js';
 import { useLanguageRuntime } from '../i18n/index.js';
 import { apiRequest, setAuthToken, setGlobalLanguage, setSavedUser } from '../utils/api.js';
 
-export default function LoginPage({ language = 'hinglish', onLanguageChange, onAuthSuccess }) {
+export default function LoginPage({
+  language = 'hinglish',
+  isDark = false,
+  onToggleTheme,
+  onLanguageChange,
+  onAuthSuccess
+}) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = searchParams.get('next') || '/chat';
@@ -41,20 +48,23 @@ export default function LoginPage({ language = 'hinglish', onLanguageChange, onA
   return (
     <div className="min-h-screen bg-bg text-ink flex flex-col items-center justify-center p-4">
       <Card className="w-full max-w-md p-6 sm:p-8">
-        <div className="flex justify-between items-center gap-3 mb-6">
+        <div className="flex justify-between items-center gap-2 mb-6">
           <Link to="/" className="flex items-center gap-2.5 min-h-[48px]">
-            <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-surface font-display text-sm uppercase">
+            <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-bg font-display text-sm uppercase">
               JS
             </span>
             <span className="font-display uppercase text-lg tracking-wide text-ink">{s.appName}</span>
           </Link>
 
-          <LanguagePicker
-            compact
-            value={language}
-            onChange={(next) => onLanguageChange?.(next)}
-            uiLang={language}
-          />
+          <div className="flex items-center gap-1.5">
+            {onToggleTheme && <ThemeToggle isDark={isDark} onToggle={onToggleTheme} />}
+            <LanguagePicker
+              compact
+              value={language}
+              onChange={(next) => onLanguageChange?.(next)}
+              uiLang={language}
+            />
+          </div>
         </div>
 
         <h1 className="text-2xl font-bold text-ink mb-6 text-start">{s.auth.loginTitle}</h1>
