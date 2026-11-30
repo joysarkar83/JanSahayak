@@ -104,7 +104,17 @@ export async function callLLMJson({
 }) {
   const apiKey = process.env.LLM_API_KEY?.trim();
   const model = (process.env.LLM_MODEL || 'gemini-flash-lite-latest').trim();
-  const baseUrl = process.env.LLM_BASE_URL?.trim();
+  let baseUrl = process.env.LLM_BASE_URL?.trim() || '';
+  let groqKey = process.env.GROQ_API_KEY?.trim() || '';
+
+  // Guard against a Groq API key pasted into LLM_BASE_URL by mistake
+  if (baseUrl && !/^https?:\/\//i.test(baseUrl)) {
+    if (baseUrl.startsWith('gsk_') && !groqKey) {
+      groqKey = baseUrl;
+    }
+    console.warn('LLM_BASE_URL does not start with http(s):// — ignoring invalid LLM_BASE_URL.');
+    baseUrl = '';
+  }
 
   if (!apiKey) {
     throw new Error('LLM_API_KEY is not configured on the server');
@@ -144,9 +154,9 @@ export async function callLLMJson({
       }
 
       // Optional Groq free-tier fallback if all Gemini models are rate-limited
-      if (lastErr && process.env.GROQ_API_KEY?.trim()) {
+      if (lastErr && groqKey) {
         rawText = await _openaiCaller({
-          apiKey: process.env.GROQ_API_KEY.trim(),
+          apiKey: groqKey,
           model: (process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile').trim(),
           baseUrl: 'https://api.groq.com/openai/v1',
           systemPrompt,
