@@ -1,13 +1,44 @@
+# Version control & IDE/OS metadata
 .git
 .gitignore
 .vscode
+.idea
+.DS_Store
+Thumbs.db
+desktop.ini
+*.swp
+*.swo
+
+# Dependencies & build artifacts (built cleanly inside multi-stage image)
 node_modules
 client/node_modules
-client/dist
 server/node_modules
+client/dist
+dist
+build
+.vite
+
+# Caches, logs & temp files
+.cache
 server/.cache
+logs
+tmp
+temp
+*.log
+npm-debug.log*
+
+# Secrets & environment files (pass at runtime via --env-file or docker-compose)
 .env
 .env.*
 !.env.example
-*.log
-npm-debug.log*
+*.pem
+*.key
+*.crt
+
+# Non-runtime directories & docs
+extension
+scripts
+server/tests
+Dockerfile*
+docker-compose*.yml
+*.md
