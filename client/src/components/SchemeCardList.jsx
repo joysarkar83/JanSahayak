@@ -1,4 +1,5 @@
 import { ArrowUpRight } from 'lucide-react';
+import { motion } from 'framer-motion';
 import { Card, Chip, DotNumber } from './ui/index.js';
 
 export default function SchemeCardList({ cards = [], selectedSchemeId = null, onSelect }) {
@@ -7,7 +8,14 @@ export default function SchemeCardList({ cards = [], selectedSchemeId = null, on
       {cards.map((card, idx) => {
         const isSelected = selectedSchemeId === card.scheme.id;
         return (
-          <div key={card.scheme.id} className="relative ps-5">
+          <motion.div
+            key={card.scheme.id}
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.25, delay: idx * 0.06, ease: 'easeOut' }}
+            whileHover={{ y: -3 }}
+            className="relative ps-5"
+          >
             {/* Thin 1px connector line & node dot */}
             <span
               aria-hidden="true"
@@ -28,7 +36,7 @@ export default function SchemeCardList({ cards = [], selectedSchemeId = null, on
               className="w-full text-start group focus:outline-none"
             >
               <Card
-                className={`p-5 transition-all duration-150 group-hover:-translate-y-0.5 ${
+                className={`p-5 transition-colors duration-150 ${
                   isSelected ? 'border-ink' : 'hover:border-ink/40'
                 }`}
               >
@@ -52,7 +60,7 @@ export default function SchemeCardList({ cards = [], selectedSchemeId = null, on
                 <p className="text-base text-ink/90 mt-2.5 leading-relaxed">{card.reason}</p>
               </Card>
             </button>
-          </div>
+          </motion.div>
         );
       })}
     </div>

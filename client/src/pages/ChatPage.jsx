@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   AudioLines,
   Check,
@@ -11,16 +11,20 @@ import {
   Sparkles,
   Volume2
 } from 'lucide-react';
+import { motion } from 'framer-motion';
 import ChatTopBar from '../components/ChatTopBar.jsx';
 import FieldChecklist from '../components/FieldChecklist.jsx';
 import ProfileSummaryCard from '../components/ProfileSummaryCard.jsx';
 import SchemeCardList from '../components/SchemeCardList.jsx';
-import { Button, Chip, Input, Orb, Sheet } from '../components/ui/index.js';
+import { Button, Chip, ConfettiBurst, Input, Orb, Sheet } from '../components/ui/index.js';
+import { use3DCapable } from '../hooks/use3DCapable.js';
 import { useChatSession } from '../hooks/useChatSession.js';
 import { getStrings, translateMessage } from '../i18n/index.js';
 
+const ChatDockCanvas = lazy(() => import('../components/3d/ChatDockCanvas.jsx'));
+
 /**
- * Word-by-word reveal (~35 chars/s) that starts when triggered and skips cleanly on tap.
+ * Word-by-word reveal (~35 chars/s) starting when triggered and skipping cleanly on tap.
  */
 function RevealText({ text = '', active = false, startGate = true }) {
   const [visibleLen, setVisibleLen] = useState(() => (active ? 0 : text.length));
@@ -44,9 +48,7 @@ function RevealText({ text = '', active = false, startGate = true }) {
           clearInterval(interval);
           return text.length;
         }
-        // Advance to end of next word boundary (~2-5 chars) around 35 chars/sec (~85ms tick)
-        const step = Math.min(text.length, prev + 3);
-        return step;
+        return Math.min(text.length, prev + 3);
       });
     }, 85);
 
@@ -76,9 +78,13 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
   const scrollContainerRef = useRef(null);
   const messagesEndRef = useRef(null);
   const stickToBottomRef = useRef(true);
+  const prevStageRef = useRef('greeting');
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [copiedId, setCopiedId] = useState(null);
+  const [showConfetti, setShowConfetti] = useState(false);
+
+  const { is3DCapable } = use3DCapable();
 
   const {
     dialogueState,
@@ -93,7 +99,18 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
     changeLanguage
   } = useChatSession({ user, onUserUpdate, inputRef });
 
-  // Track user manual scrolling so auto-scroll stops when user scrolls up
+  // Confetti + gentle haptic when draft is finalized
+  useEffect(() => {
+    if (prevStageRef.current !== 'done' && dialogueState.stage === 'done') {
+      setShowConfetti(true);
+      navigator.vibrate?.(30);
+      const t = setTimeout(() => setShowConfetti(false), 1600);
+      return () => clearTimeout(t);
+    }
+    prevStageRef.current = dialogueState.stage;
+  }, [dialogueState.stage]);
+
+  // Track user manual scrolling so auto-scroll pauses when scrolled up
   const handleScroll = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -116,6 +133,16 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
     navigator.clipboard?.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId((cur) => (cur === id ? null : cur)), 1600);
+  };
+
+  const handleOrbClick = () => {
+    if (speech.isSpeaking) {
+      speech.stop();
+    } else if (voice.isListening) {
+      voice.stopListening();
+    } else {
+      voice.startListening();
+    }
   };
 
   const buildContextualChips = () => {
@@ -148,8 +175,12 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
         'PM-KISAN ke liye kya documents lagte hain?'
       ];
 
+  const effectiveOrbState = speech.isSpeaking ? 'speaking' : voice.voiceState;
+  const effectiveOrbLevel = speech.isSpeaking ? speech.outputLevel : voice.rmsLevel;
+
   return (
     <div className="min-h-screen flex flex-col bg-bg text-ink">
+      <ConfettiBurst active={showConfetti} />
       <ChatTopBar user={user} onLanguageChange={changeLanguage} onLogout={onLogout} />
 
       <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-6 pt-4 pb-0 min-h-0">
@@ -195,7 +226,12 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
           >
             {/* Welcome Card before user's first message */}
             {!hasUserSpoken && (
-              <div className="rounded-card bg-surface border border-border p-5 shadow-card space-y-3 text-start">
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.28 }}
+                className="rounded-card bg-surface border border-border p-5 shadow-card space-y-3 text-start"
+              >
                 <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
                   <Sparkles className="w-4 h-4" />
                   <span>Sahayak</span>
@@ -215,26 +251,38 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                     </button>
                   ))}
                 </div>
-              </div>
+              </motion.div>
             )}
 
             {messages.map((m, idx) => {
               const isLatest = idx === messages.length - 1;
               if (m.role === 'user') {
                 return (
-                  <div key={m.id} className="flex justify-end">
+                  <motion.div
+                    key={m.id}
+                    initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                    animate={{ opacity: 1, y: 0, scale: 1 }}
+                    transition={{ type: 'spring', stiffness: 360, damping: 28 }}
+                    className="flex justify-end"
+                  >
                     <div className="max-w-[85%] bg-ink text-surface rounded-[20px] rounded-ee-[6px] px-4 py-3 shadow-card text-[17px] leading-relaxed flex items-center gap-2.5 text-start">
                       {m.fromVoice && (
                         <AudioLines className="w-4 h-4 text-surface/75 shrink-0" aria-label="Voice message" />
                       )}
                       <span>{m.text}</span>
                     </div>
-                  </div>
+                  </motion.div>
                 );
               }
 
               return (
-                <div key={m.id} className="flex items-start gap-3">
+                <motion.div
+                  key={m.id}
+                  initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  transition={{ type: 'spring', stiffness: 340, damping: 28 }}
+                  className="flex items-start gap-3"
+                >
                   {/* Small gradient avatar */}
                   <div
                     aria-hidden="true"
@@ -333,7 +381,7 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                       </div>
                     )}
                   </div>
-                </div>
+                </motion.div>
               );
             })}
 
@@ -368,8 +416,8 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
           </div>
 
           {/* Bottom Dock */}
-          <div className="sticky bottom-0 bg-bg/95 backdrop-blur border-t border-border pt-3 pb-[calc(12px+env(safe-area-inset-bottom))]">
-            <form onSubmit={handleSubmit} className="max-w-2xl w-full mx-auto space-y-2.5">
+          <div className="sticky bottom-0 bg-bg/95 backdrop-blur border-t border-border pt-2 pb-[calc(12px+env(safe-area-inset-bottom))]">
+            <form onSubmit={handleSubmit} className="max-w-2xl w-full mx-auto space-y-2">
               {/* Live gradient waveform + status chips */}
               <div className="flex items-center justify-between gap-3 px-1">
                 <div className="flex items-center gap-1 h-5" aria-hidden="true">
@@ -409,23 +457,36 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                 </div>
               </div>
 
-              {/* Orb + Hands-free toggle + Pill Input + Conditional Send */}
+              {/* 96px 3D Orb (or 2D fallback) + Hands-free toggle + Pill Input + Conditional Send */}
               <div className="flex items-center gap-3">
-                <Orb
-                  variant="dock"
-                  state={speech.isSpeaking ? 'speaking' : voice.voiceState}
-                  waveform={voice.waveform}
-                  onClick={() => {
-                    if (speech.isSpeaking) {
-                      speech.stop();
-                    } else if (voice.isListening) {
-                      voice.stopListening();
-                    } else {
-                      voice.startListening();
+                {is3DCapable ? (
+                  <Suspense
+                    fallback={
+                      <Orb
+                        variant="dock"
+                        state={effectiveOrbState}
+                        waveform={voice.waveform}
+                        onClick={handleOrbClick}
+                        ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
+                      />
                     }
-                  }}
-                  ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
-                />
+                  >
+                    <ChatDockCanvas
+                      state={effectiveOrbState}
+                      level={effectiveOrbLevel}
+                      onClick={handleOrbClick}
+                      ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
+                    />
+                  </Suspense>
+                ) : (
+                  <Orb
+                    variant="dock"
+                    state={effectiveOrbState}
+                    waveform={voice.waveform}
+                    onClick={handleOrbClick}
+                    ariaLabel={voice.isListening ? s.chat.micStop : s.chat.micStart}
+                  />
+                )}
 
                 <button
                   type="button"

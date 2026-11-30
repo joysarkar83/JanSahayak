@@ -1,7 +1,9 @@
 export { default as Button } from './Button.jsx';
 export { default as Card } from './Card.jsx';
 export { default as Chip } from './Chip.jsx';
+export { default as ConfettiBurst } from './ConfettiBurst.jsx';
 export { default as DotNumber } from './DotNumber.jsx';
 export { default as Input } from './Input.jsx';
+export { default as MagneticButton } from './MagneticButton.jsx';
 export { default as Orb } from './Orb.jsx';
 export { default as Sheet } from './Sheet.jsx';
