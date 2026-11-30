@@ -1,3 +1,6 @@
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import express from 'express';
 import cors from 'cors';
@@ -11,7 +14,8 @@ import ttsRoutes from './routes/tts.js';
 import conversationRoutes from './routes/conversations.js';
 import { seedSchemes } from './seed/schemes.js';
 
-dotenv.config({ path: '../.env' });
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+dotenv.config({ path: path.resolve(__dirname, '../.env') });
 dotenv.config();
 
 const app = express();
@@ -33,13 +37,24 @@ app.use('/api/drafts', draftRoutes);
 app.use('/api/tts', ttsRoutes);
 app.use('/api/conversations', conversationRoutes);
 
+// Serve built React client in single-container / production mode
+const clientDistDir = path.resolve(__dirname, '../client/dist');
+const clientIndexHtml = path.join(clientDistDir, 'index.html');
+if (fs.existsSync(clientIndexHtml)) {
+  app.use(express.static(clientDistDir));
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api/')) return next();
+    return res.sendFile(clientIndexHtml);
+  });
+}
+
 async function start() {
   try {
     await mongoose.connect(MONGODB_URI);
     console.log('Connected to MongoDB');
     const count = await seedSchemes();
     console.log(`Seeded ${count} schemes`);
-    app.listen(PORT, () => {
+    app.listen(PORT, '0.0.0.0', () => {
       console.log(`JanSahayak server running on http://localhost:${PORT}`);
     });
   } catch (err) {

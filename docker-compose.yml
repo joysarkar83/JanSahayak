@@ -1,0 +1,33 @@
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping')"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${PORT:-5000}:5000"
+    env_file:
+      - .env
+    environment:
+      PORT: 5000
+      MONGODB_URI: mongodb://mongo:27017/jansahayak
+    depends_on:
+      mongo:
+        condition: service_healthy
+    volumes:
+      - tts_cache:/app/server/.cache/tts
+
+volumes:
+  mongo_data:
+  tts_cache:
