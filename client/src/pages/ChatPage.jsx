@@ -12,7 +12,6 @@ import {
   Radio,
   RotateCcw,
   Send,
-  Sparkles,
   Trash2,
   UserCheck,
   Volume2
@@ -321,17 +320,6 @@ export default function ChatPage({
   };
 
   const contextualChips = buildContextualChips();
-  const hasUserSpoken = messages.some((m) => m.role === 'user');
-  const welcomeTitle = translateMessage(language, 'chat.welcomeTitle', {
-    name: user?.name?.split(' ')?.[0] || ''
-  }).replace(/\s+!/, '!');
-  const examples = Array.isArray(s.chat.examples)
-    ? s.chat.examples
-    : [
-        'Mujhe PM-KISAN ka form bharna hai',
-        'Main Raipur se kisan hoon, 1.5 acre zameen hai',
-        'PM-KISAN ke liye kya documents lagte hain?'
-      ];
 
   const effectiveOrbState = speech.isSpeaking ? 'speaking' : voice.voiceState;
   const effectiveOrbLevel = speech.isSpeaking ? speech.outputLevel : voice.rmsLevel;
@@ -424,35 +412,6 @@ export default function ChatPage({
             className="flex-1 overflow-y-auto py-6 space-y-5 max-w-2xl w-full mx-auto pe-1"
             aria-live="polite"
           >
-            {!hasUserSpoken && (
-              <motion.div
-                initial={{ opacity: 0, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.28 }}
-                className="rounded-card bg-surface border border-border p-5 shadow-card space-y-3 text-start"
-              >
-                <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
-                  <Sparkles className="w-4 h-4" />
-                  <span>Sahayak</span>
-                </div>
-                <h2 className="text-xl font-bold text-ink">{welcomeTitle}</h2>
-                <p className="text-sm text-muted">{s.chat.welcomeSubtitle}</p>
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {examples.map((ex) => (
-                    <button
-                      key={ex}
-                      type="button"
-                      disabled={busy}
-                      onClick={() => sendTurn(ex)}
-                      className="text-start text-sm px-3.5 py-2 rounded-[14px] border border-border bg-bg/60 hover:border-ink/50 hover:bg-bg text-ink transition-colors"
-                    >
-                      “{ex}”
-                    </button>
-                  ))}
-                </div>
-              </motion.div>
-            )}
-
             {messages.map((m, idx) => {
               const isLatest = idx === messages.length - 1;
               if (m.role === 'user') {

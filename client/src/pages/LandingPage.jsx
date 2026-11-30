@@ -16,7 +16,7 @@ import {
   UserCheck,
   UserPlus
 } from 'lucide-react';
-import { animate, motion, useInView, useMotionValueEvent, useScroll } from 'framer-motion';
+import { motion, useMotionValueEvent, useScroll } from 'framer-motion';
 import DynamicBackground from '../components/DynamicBackground.jsx';
 import LanguagePicker from '../components/LanguagePicker.jsx';
 import ThemeToggle from '../components/ThemeToggle.jsx';
@@ -81,39 +81,11 @@ function classifyScheme(scheme) {
   return 'workers';
 }
 
-function CountUpStat({ value, className = '' }) {
-  const ref = useRef(null);
-  const isInView = useInView(ref, { once: true, amount: 0.4 });
-  const target = Number(value) || 0;
-  const [display, setDisplay] = useState(target);
-
-  useEffect(() => {
-    if (!isInView || target === 0) {
-      setDisplay(target);
-      return;
-    }
-    const controls = animate(0, target, {
-      duration: 0.85,
-      ease: 'easeOut',
-      onUpdate: (latest) => setDisplay(Math.round(latest))
-    });
-    return () => controls.stop();
-  }, [isInView, target]);
-
-  return (
-    <span ref={ref}>
-      <DotNumber value={String(display)} className={className} />
-    </span>
-  );
-}
-
 /**
- * Wrapper for each section's distinct 3D interactive canvas card.
- * Tracks local pointer coordinates, hover, and click pulses without re-renders.
+ * Clean 3D interactive canvas frame with pointer tracking & click pulse (no extra labels).
  */
-function Interactive3DCard({ badge, hint, children, fallback, className = '' }) {
+function Interactive3DCard({ ariaLabel, children, fallback, className = '' }) {
   const interactionRef = useRef({ x: 0, y: 0, hovered: false, pulse: 0 });
-  const [pulseCount, setPulseCount] = useState(0);
 
   const updatePointer = (e) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -125,14 +97,13 @@ function Interactive3DCard({ badge, hint, children, fallback, className = '' }) 
 
   const triggerPulse = () => {
     interactionRef.current.pulse += 1;
-    setPulseCount((c) => c + 1);
   };
 
   return (
     <div
       role="button"
       tabIndex={0}
-      aria-label={hint}
+      aria-label={ariaLabel}
       onPointerMove={updatePointer}
       onPointerEnter={() => {
         interactionRef.current.hovered = true;
@@ -149,22 +120,11 @@ function Interactive3DCard({ badge, hint, children, fallback, className = '' }) 
           triggerPulse();
         }
       }}
-      className={`group rounded-[28px] bg-panel/85 border border-border hover:border-ink/40 transition-colors p-5 flex flex-col justify-between cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className}`}
+      className={`group rounded-[28px] bg-panel/85 border border-border hover:border-ink/40 transition-colors p-3 flex items-center justify-center cursor-pointer select-none overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className}`}
     >
-      <div className="flex items-center justify-between gap-2 z-20">
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-          {badge}
-        </span>
-        <span className="text-[11px] px-2.5 py-0.5 rounded-full border border-border bg-surface/80 text-muted group-hover:text-ink transition-colors">
-          {pulseCount > 0 ? `Pulse ×${pulseCount}` : 'Interactive 3D'}
-        </span>
-      </div>
-
-      <div className="w-full flex-1 min-h-[240px] sm:min-h-[280px] relative my-1">
+      <div className="w-full h-full min-h-[290px] sm:min-h-[340px] relative">
         {children ? children(interactionRef) : fallback}
       </div>
-
-      <p className="text-xs text-muted text-center z-20">{hint}</p>
     </div>
   );
 }
@@ -314,7 +274,7 @@ export default function LandingPage({
         </Suspense>
       )}
 
-      {/* WIREFRAME TOP BAR: [Logo/Name pill] + [Navigation | Theme | Languages pill] + [Profile circle/pill] */}
+      {/* WIREFRAME TOP BAR: [Logo/Name pill] + [Navigation | Theme Switch | Languages pill] + [Profile circle/pill] */}
       <header className="sticky top-0 z-40 pt-3 px-4 sm:px-6 pointer-events-none">
         <div className="max-w-6xl mx-auto flex items-center justify-between gap-2.5 sm:gap-4 pointer-events-auto">
           {/* Left Pill: Logo / Name */}
@@ -330,14 +290,14 @@ export default function LandingPage({
             </span>
           </Link>
 
-          {/* Center Wide Pill: Navigation Links + Dark/Light Toggle + Languages Dropdown */}
+          {/* Center Wide Pill: Navigation Links + Sun/Moon Switch + Languages Dropdown */}
           <div className="flex-1 max-w-2xl min-h-[48px] px-3 sm:px-5 rounded-full bg-surface/95 backdrop-blur-md border border-border shadow-card flex items-center justify-between gap-2">
             <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-muted">
               <a href="#how-it-works" className="hover:text-ink transition-colors">
                 {s.nav.howItWorks}
               </a>
               <a href="#schemes" className="hover:text-ink transition-colors">
-                Schemes (10)
+                Schemes
               </a>
               <a href="#languages" className="hover:text-ink transition-colors">
                 {s.nav.languages}
@@ -447,8 +407,8 @@ export default function LandingPage({
 
           {/* HERO SECTION: Main Tagline Card + Circular Interactive Mic Icon */}
           <section className="relative z-10 flex flex-col items-center text-center">
-            <div className="w-full max-w-3xl rounded-[28px] bg-panel/90 backdrop-blur-md border border-border px-6 sm:px-12 py-9 sm:py-12 shadow-card">
-              {/* 14-script Speak word ticker */}
+            <div className="w-full max-w-3xl rounded-[28px] bg-panel/90 backdrop-blur-md border border-border px-6 sm:px-12 py-9 sm:py-11 shadow-card">
+              {/* Language ticker badge */}
               <div className="mb-4 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-border text-xs sm:text-sm">
                 <span className="text-[11px] text-muted uppercase tracking-wider">
                   {currentTickerLang.englishName}
@@ -457,45 +417,34 @@ export default function LandingPage({
                 <span
                   key={currentTickerLang.code}
                   dir={currentTickerLang.dir}
-                  className="font-semibold text-accent min-w-[68px] text-center"
+                  className="font-semibold text-accent min-w-[76px] text-center whitespace-nowrap"
                 >
                   {currentSpeakWord}
                 </span>
               </div>
 
-              <h1 className="font-display uppercase text-4xl sm:text-6xl md:text-[64px] tracking-tight text-ink leading-[1.05]">
-                <motion.span
-                  key={currentTickerLang.code}
-                  dir={currentTickerLang.dir}
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.25 }}
-                  className="text-accent me-3 inline-block"
-                >
-                  {currentSpeakWord}.
-                </motion.span>
-                <span>FILL. DONE.</span>
+              {/* Locked-height two-line tagline prevents layout shift across long scripts */}
+              <h1 className="font-display uppercase tracking-tight text-ink">
+                <span className="h-[46px] sm:h-[64px] md:h-[72px] flex items-center justify-center overflow-hidden">
+                  <motion.span
+                    key={currentTickerLang.code}
+                    dir={currentTickerLang.dir}
+                    initial={{ opacity: 0, y: 6 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.22 }}
+                    className="text-accent whitespace-nowrap text-[clamp(1.75rem,4.6vw,3.5rem)] leading-none"
+                  >
+                    {currentSpeakWord}.
+                  </motion.span>
+                </span>
+                <span className="block whitespace-nowrap text-[clamp(2rem,5.2vw,3.9rem)] leading-[1.08]">
+                  FILL. DONE.
+                </span>
               </h1>
 
-              <p className="mt-4 max-w-xl mx-auto text-base sm:text-lg text-ink/80 leading-relaxed">
+              <p className="mt-4 max-w-xl mx-auto text-base sm:text-lg text-ink/80 leading-relaxed min-h-[3.2rem] flex items-center justify-center">
                 {s.landing.subline}
               </p>
-
-              {/* Inline stat summary */}
-              <div className="mt-7 pt-5 border-t border-border/80 grid grid-cols-3 gap-4 max-w-lg mx-auto">
-                <div>
-                  <CountUpStat value={10} className="text-2xl sm:text-3xl text-ink block" />
-                  <span className="text-[11px] sm:text-xs text-muted">{s.landing.stats.schemesLabel}</span>
-                </div>
-                <div>
-                  <CountUpStat value={LANGUAGES.length} className="text-2xl sm:text-3xl text-ink block" />
-                  <span className="text-[11px] sm:text-xs text-muted">{s.landing.stats.languagesLabel}</span>
-                </div>
-                <div>
-                  <CountUpStat value={0} className="text-2xl sm:text-3xl text-ink block" />
-                  <span className="text-[11px] sm:text-xs text-muted">{s.landing.stats.typingLabel}</span>
-                </div>
-              </div>
             </div>
 
             {/* Centered Circular Mic Icon + 1st Interactive 3D Element (tapping launches /chat) */}
@@ -508,8 +457,8 @@ export default function LandingPage({
                 setHeroHovered(false);
                 heroPointerRef.current = { x: 0, y: 0 };
               }}
-              aria-label="Launch voice chat assistant"
-              className="group mt-7 relative flex flex-col items-center focus:outline-none"
+              aria-label={s.landing.ctaBtn || 'Launch voice chat assistant'}
+              className="group mt-7 relative flex items-center justify-center focus:outline-none"
             >
               <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-full bg-panel/95 border border-border shadow-card group-hover:border-ink/50 transition-all relative flex items-center justify-center overflow-hidden">
                 {is3DCapable ? (
@@ -534,11 +483,6 @@ export default function LandingPage({
                   </span>
                 </span>
               </div>
-
-              <span className="mt-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-ink text-bg text-xs font-semibold shadow-sm group-hover:bg-accent group-hover:text-[#FAF8F3] transition-colors">
-                <Mic className="w-3.5 h-3.5" />
-                {s.landing.ctaBtn}
-              </span>
             </button>
 
             {/* 4-node flow strip */}
@@ -560,8 +504,7 @@ export default function LandingPage({
           {/* FEATURE SECTION 1 (Wireframe Row 1): Left = 3D Acoustic Matrix | Right = Workflow & Master Profile */}
           <section id="how-it-works" className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <Interactive3DCard
-              badge="01 · Voice Matrix"
-              hint="Move pointer to bend frequencies · Click to send radial pulse"
+              ariaLabel="Interactive 3D acoustic frequency matrix"
               className="lg:col-span-5 min-h-[360px]"
             >
               {(interactionRef) =>
@@ -588,7 +531,7 @@ export default function LandingPage({
                   <span className="text-muted font-normal">{s.landing.howTitleMuted}</span>
                 </h2>
                 <p className="text-sm text-ink/80 leading-relaxed">
-                  Hands-free voice intake listens in Hindi, Hinglish, Chhattisgarhi, or any of 17 languages, confirms risky details aloud, and builds a reusable English-only Master Profile Card across chats.
+                  Hands-free voice intake listens naturally across Indian languages, confirms critical details aloud, and maintains a reusable English-only Master Profile Card across sessions.
                 </p>
               </div>
 
@@ -642,7 +585,7 @@ export default function LandingPage({
             </div>
           </section>
 
-          {/* FEATURE SECTION 2 (Wireframe Row 2): Left = 10 Schemes & Drafts | Right = 3D Scheme Vault */}
+          {/* FEATURE SECTION 2 (Wireframe Row 2): Left = Schemes & Drafts | Right = 3D Scheme Vault */}
           <section id="schemes" className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <div className="lg:col-span-7 order-2 lg:order-1 rounded-[28px] bg-panel/80 border border-border p-6 sm:p-8 flex flex-col justify-between gap-5 text-start">
               <div className="space-y-2">
@@ -651,7 +594,7 @@ export default function LandingPage({
                   <span>Deterministic Scheme Matcher</span>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-ink">
-                  10 Central & State Schemes Ready to Fill
+                  Government Schemes Ready to Fill
                 </h2>
                 <p className="text-sm text-ink/80 leading-relaxed">
                   Filter eligible welfare schemes by category, inspect required documents, or jump straight back into your saved application drafts.
@@ -659,7 +602,7 @@ export default function LandingPage({
 
                 <div className="flex flex-wrap gap-1.5 pt-2">
                   {[
-                    { id: 'all', label: 'All (10)' },
+                    { id: 'all', label: 'All' },
                     { id: 'farmers', label: 'Farmers' },
                     { id: 'women', label: 'Women & Girls' },
                     { id: 'students', label: 'Students' },
@@ -745,8 +688,7 @@ export default function LandingPage({
             </div>
 
             <Interactive3DCard
-              badge="02 · Scheme Vault"
-              hint="Hover to inspect orbital rings · Click to boost spin"
+              ariaLabel="Interactive 3D scheme prism vault"
               className="lg:col-span-5 order-1 lg:order-2 min-h-[360px]"
             >
               {(interactionRef) =>
@@ -763,11 +705,10 @@ export default function LandingPage({
             </Interactive3DCard>
           </section>
 
-          {/* FEATURE SECTION 3 (Wireframe Row 3): Left = 3D Script Gyroscope | Right = 14 Scripts & Portal Safety */}
+          {/* FEATURE SECTION 3 (Wireframe Row 3): Left = 3D Script Gyroscope | Right = Multilingual Scripts & Portal Safety */}
           <section id="languages" className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             <Interactive3DCard
-              badge="03 · Script Gyroscope"
-              hint="Move pointer to tilt gimbals · Click to reverse axis torque"
+              ariaLabel="Interactive 3D multilingual gyroscope"
               className="lg:col-span-5 min-h-[360px]"
             >
               {(interactionRef) =>
@@ -788,15 +729,15 @@ export default function LandingPage({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-success">
                     <ShieldCheck className="w-4 h-4" />
-                    <span>14 Scripts & Safe Autofill</span>
+                    <span>Multilingual Scripts & Safe Autofill</span>
                   </div>
-                  <Chip tone="muted">{LANGUAGES.length} languages · RTL ready</Chip>
+                  <Chip tone="muted">RTL & Native Fonts</Chip>
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-bold text-ink">
                   Switch Scripts Anywhere. Store Forms in English.
                 </h2>
                 <p className="text-sm text-ink/80 leading-relaxed">
-                  Choosing any language updates every label, native font, Urdu RTL layout, and Sarvam voice reply—while keeping saved drafts and Chrome MV3 portal autofill cleanly in English and skipping OTP/CAPTCHA/submit controls.
+                  Choosing any language updates every label, native font, RTL layout, and voice reply—while keeping saved drafts and Chrome MV3 portal autofill cleanly in English and skipping OTP, CAPTCHA, and submit buttons.
                 </p>
               </div>
 
@@ -817,7 +758,6 @@ export default function LandingPage({
               <span className="font-display uppercase text-base tracking-wide text-ink">
                 {s.appName}
               </span>
-              <span className="text-xs text-muted">· Ivory & Obsidian Edition</span>
             </div>
             <p className="text-xs text-muted max-w-xl">
               {s.landing.ctaText} Machine-translated regional language packs welcome native review; saved profile & draft cards remain in English for official portals.
@@ -829,7 +769,7 @@ export default function LandingPage({
               Schemes
             </a>
             <a href="#languages" className="text-xs font-medium text-muted hover:text-ink transition-colors">
-              14 Scripts
+              {s.nav.languages}
             </a>
             <MagneticButton>
               <Link to={startTo}>

@@ -147,9 +147,9 @@ export default function Orb3D({
     const arr = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
       const t = (i / count) * Math.PI * 2;
-      const radialJitter = ((i % 7) - 3) * 0.022;
-      const r = 1.52 + radialJitter;
-      const y = (((i * 13) % 11) - 5) * 0.015;
+      const radialJitter = ((i % 7) - 3) * 0.018;
+      const r = 1.34 + radialJitter;
+      const y = (((i * 13) % 11) - 5) * 0.014;
       arr[i * 3] = Math.cos(t) * r;
       arr[i * 3 + 1] = y;
       arr[i * 3 + 2] = Math.sin(t) * r;
@@ -211,8 +211,8 @@ export default function Orb3D({
     }
 
     if (scrollProgressRef) {
-      const targetZ = 4.2 - scrollP * 0.55;
-      const targetX = Math.sin(scrollP * Math.PI) * 0.35;
+      const targetZ = 5.2 - scrollP * 0.35;
+      const targetX = Math.sin(scrollP * Math.PI) * 0.25;
       camera.position.z += (targetZ - camera.position.z) * 0.08;
       camera.position.x += (targetX - camera.position.x) * 0.08;
       camera.lookAt(0, 0, 0);

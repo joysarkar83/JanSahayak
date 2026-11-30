@@ -4,22 +4,28 @@ export default function ThemeToggle({ isDark, onToggle, className = '' }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={isDark}
       onClick={onToggle}
-      aria-label={isDark ? 'Switch to Ivory light mode' : 'Switch to Obsidian dark mode'}
-      title={isDark ? 'Ivory Light Mode' : 'Obsidian Dark Mode'}
-      className={`min-h-[40px] px-3 rounded-full border border-border bg-bg/70 hover:bg-panel text-ink inline-flex items-center gap-1.5 text-xs font-medium transition-colors ${className}`}
+      aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+      className={`relative h-[36px] w-[68px] p-1 rounded-full border border-border bg-bg/80 hover:border-ink/40 inline-flex items-center justify-between transition-colors shrink-0 ${className}`}
     >
-      {isDark ? (
-        <>
-          <Sun className="w-3.5 h-3.5 text-accent" />
-          <span className="hidden sm:inline">Ivory</span>
-        </>
-      ) : (
-        <>
-          <Moon className="w-3.5 h-3.5 text-ink" />
-          <span className="hidden sm:inline">Obsidian</span>
-        </>
-      )}
+      <span
+        aria-hidden="true"
+        className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-colors ${
+          !isDark ? 'bg-ink text-bg shadow-sm' : 'text-muted'
+        }`}
+      >
+        <Sun className="w-3.5 h-3.5" />
+      </span>
+      <span
+        aria-hidden="true"
+        className={`w-[26px] h-[26px] rounded-full flex items-center justify-center transition-colors ${
+          isDark ? 'bg-ink text-bg shadow-sm' : 'text-muted'
+        }`}
+      >
+        <Moon className="w-3.5 h-3.5" />
+      </span>
     </button>
   );
 }

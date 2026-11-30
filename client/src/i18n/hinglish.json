@@ -13,7 +13,7 @@
   "landing": {
     "headline": "SPEAK. FILL. DONE.",
     "speakWord": "Bolein",
-    "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
+    "subline": "Apni bhasha mein boliye — JanSahayak khud sahi sarkari yojana dhoondhkar aapka form taiyaar kar dega.",
     "nodes": {
       "scheme": "Scheme",
       "profile": "Profile",
@@ -74,8 +74,8 @@
     }
   },
   "chat": {
-    "initialPrompt": "Aap kis yojana ka form bharna chahte hain? Pata nahi ho to apni baat bataiye.",
-    "initialPromptSpeech": "आप किस योजना का form भरना चाहते हैं? पता नहीं हो तो अपनी बात बताइए।",
+    "initialPrompt": "Namaste, main aapki kaise madad kar sakta hoon?",
+    "initialPromptSpeech": "नमस्ते, मैं आपकी कैसे मदद कर सकता हूँ?",
     "quickKnow": "Yojana pata hai",
     "quickDontKnow": "Pata nahi",
     "askSchemeName": "Kripya yojana ka naam bataiye.",

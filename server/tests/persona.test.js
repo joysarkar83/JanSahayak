@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { composeReply, validateComposedReply } from '../services/persona.js';
+import { composeReply, translateReplyForLanguage, validateComposedReply } from '../services/persona.js';
 
 test('Persona validator accepts valid Hinglish reply with Devanagari speech and 1 question', () => {
   const res = validateComposedReply(
@@ -135,4 +135,43 @@ test('Persona composeReply forwards user Profile Card to LLM and allows general-
   assert.equal(receivedPayload.userProfile.state, 'Chhattisgarh');
   assert.equal(out.usedFallback, false);
   assert.ok(out.display.includes('Raipur'));
+});
+
+test('Persona validator enforces target language script for en and bn and supports translateReplyForLanguage', async () => {
+  const leakRes = validateComposedReply(
+    {
+      display: 'Namaste, आप कैसे हैं?',
+      speech: 'नमस्ते, आप कैसे हैं?'
+    },
+    { language: 'en' }
+  );
+  assert.equal(leakRes.valid, false);
+
+  const okEn = validateComposedReply(
+    {
+      display: 'Hi, how may I help you today?',
+      speech: 'Hi, how may I help you today?'
+    },
+    { language: 'en' }
+  );
+  assert.equal(okEn.valid, true);
+
+  const badBn = validateComposedReply(
+    { display: 'Hello there?', speech: 'Hello there?' },
+    { language: 'bn' }
+  );
+  assert.equal(badBn.valid, false);
+
+  const translated = await translateReplyForLanguage({
+    text: 'Your saved district is Raipur.',
+    language: 'bn',
+    fallbackDisplay: 'Fallback',
+    fallbackSpeech: 'Fallback',
+    callLLM: async () => ({
+      display: 'আপনার সংরক্ষিত জেলা রায়পুর।',
+      speech: 'আপনার সংরক্ষিত জেলা রায়পুর।'
+    })
+  });
+  assert.equal(translated.usedFallback, false);
+  assert.ok(translated.display.includes('রায়পুর'));
 });

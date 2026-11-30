@@ -6,6 +6,24 @@ const MAX_REPLY_LENGTH = 240;
 const CONVERSATION_MAX_LENGTH = 480;
 const PERSONA_TIMEOUT_MS = 5000;
 
+const SCRIPT_RANGE_REGEX = {
+  hi: /[\u0900-\u097F]/,
+  mr: /[\u0900-\u097F]/,
+  hne: /[\u0900-\u097F]/,
+  bn: /[\u0980-\u09FF]/,
+  as: /[\u0980-\u09FF]/,
+  gu: /[\u0A80-\u0AFF]/,
+  pa: /[\u0A00-\u0A7F]/,
+  kn: /[\u0C80-\u0CFF]/,
+  ml: /[\u0D00-\u0D7F]/,
+  mni: /[\uABC0-\uABFF]/,
+  or: /[\u0B00-\u0B7F]/,
+  sat: /[\u1C50-\u1C7F]/,
+  ur: /[\u0600-\u06FF]/,
+  te: /[\u0C00-\u0C7F]/,
+  ta: /[\u0B80-\u0BFF]/
+};
+
 function countQuestionMarks(str) {
   const matches = String(str || '').match(/[?؟]/g);
   return matches ? matches.length : 0;
@@ -29,7 +47,7 @@ function containsTokenNormalized(haystack, needle) {
 }
 
 /**
- * Validate a composed reply from the LLM against strict persona & grounding constraints.
+ * Validate a composed reply from the LLM against strict persona, language-script & grounding constraints.
  */
 export function validateComposedReply(
   reply,
@@ -86,13 +104,73 @@ export function validateComposedReply(
     return { valid: false, reason: 'speech contains markdown or bullet symbol' };
   }
 
-  // Hinglish speech must use Devanagari (with optional Latin English nouns) for Sarvam hi-IN
+  // Enforce strict script match so audio & text strictly follow website language
   const normLang = language === 'other' ? 'hne' : language;
   if (normLang === 'hinglish' && !/[\u0900-\u097F]/.test(speech)) {
     return { valid: false, reason: 'hinglish speech must contain Devanagari characters' };
   }
+  if (normLang === 'en' && (/[\u0900-\u097F]/.test(display) || /[\u0900-\u097F]/.test(speech))) {
+    return { valid: false, reason: 'en reply must not contain Devanagari characters' };
+  }
+  const scriptRegex = SCRIPT_RANGE_REGEX[normLang];
+  if (scriptRegex && !scriptRegex.test(speech)) {
+    return { valid: false, reason: `${normLang} speech must use its native script` };
+  }
 
   return { valid: true };
+}
+
+/**
+ * Translate or adapt an existing assistant reply when the user switches the website language mid-chat.
+ */
+export async function translateReplyForLanguage({
+  text = '',
+  language = 'hinglish',
+  fallbackDisplay = '',
+  fallbackSpeech = '',
+  callLLM = callLLMJson
+}) {
+  const safeFallback = {
+    display: String(fallbackDisplay || text || ''),
+    speech: cleanTextForSpeech(fallbackSpeech || fallbackDisplay || text || ''),
+    usedFallback: true
+  };
+
+  const source = String(text || '').trim();
+  if (!source || (!process.env.LLM_API_KEY && callLLM === callLLMJson)) {
+    return safeFallback;
+  }
+
+  const normLang = language === 'other' ? 'hne' : String(language || 'hinglish');
+  const langCfg = getLanguageConfig(normLang);
+  const speechRule =
+    normLang === 'hinglish'
+      ? 'Write "display" in Hinglish (Roman script) and "speech" in Devanagari script with common English nouns in Latin.'
+      : `Write BOTH "display" and "speech" strictly in ${langCfg.englishName} (${langCfg.script} script).`;
+
+  const systemPrompt = `Translate the assistant's message accurately into ${langCfg.englishName}.
+Preserve all factual values, numbers, scheme names, and meaning.
+${speechRule}
+Never add emojis, markdown, URLs, or bullet symbols in "speech".
+Return STRICT JSON only: {"display": "...", "speech": "..."}`;
+
+  try {
+    const raw = await callLLM({
+      systemPrompt,
+      userPrompt: JSON.stringify({ targetLanguage: normLang, text: source }),
+      temperature: 0.2,
+      timeoutMs: PERSONA_TIMEOUT_MS
+    });
+    const display = typeof raw?.display === 'string' ? raw.display.trim() : '';
+    const speech = cleanTextForSpeech(raw?.speech || '');
+    if (!display || !speech) return safeFallback;
+    if (normLang === 'hinglish' && !/[\u0900-\u097F]/.test(speech)) return safeFallback;
+    const scriptRegex = SCRIPT_RANGE_REGEX[normLang];
+    if (scriptRegex && !scriptRegex.test(speech)) return safeFallback;
+    return { display, speech, usedFallback: false };
+  } catch {
+    return safeFallback;
+  }
 }
 
 /**
@@ -126,10 +204,12 @@ export async function composeReply({
     : [];
   const requireSingleQuestion = directive.requireSingleQuestion !== false;
 
-  const speechRule =
+  const languageStrictRule =
     normLang === 'hinglish'
-      ? 'Write "speech" in Devanagari script with common English nouns kept in Latin (example: "आपका income certificate तैयार है, क्या आपका bank account सही है?").'
-      : `Write "speech" in ${langCfg.englishName}'s native script (${langCfg.script}).`;
+      ? 'Write "display" in natural Romanized Hinglish (respectful "aap"). Write "speech" in Devanagari script with common English nouns kept in Latin (example: "आपका income certificate तैयार है, क्या आपका bank account सही है?").'
+      : normLang === 'en'
+        ? 'Write BOTH "display" and "speech" strictly in clear, polite Indian English ONLY. Never output Hindi or Hinglish words.'
+        : `Write BOTH "display" and "speech" strictly in polite ${langCfg.englishName} using its native ${langCfg.script} script ONLY (even if the user wrote in English or Hinglish, and even if earlier history used another language).`;
 
   const isGeneralConversation = directive.intent === 'conversation';
   const isConversational =
@@ -142,26 +222,29 @@ export async function composeReply({
 
   const systemPrompt = `You are Sahayak, a warm, friendly, intelligent general-purpose AI assistant for JanSahayak.
 You handle ANY general-purpose query, casual chat, everyday question, or user profile lookup warmly and naturally, WHILE also gently steering the conversation toward your main goal of helping citizens discover and apply for Indian government welfare schemes.
-Speak in polite, respectful ${langCfg.englishName} (${langCfg.script} script for speech). Use respectful address ("आप" in Hindi/Hinglish/Chhattisgarhi, polite honorifics in regional languages).
+
+STRICT TARGET LANGUAGE (${langCfg.englishName} / ${normLang}):
+${languageStrictRule}
 
 YOU HAVE THE USER'S PROFILE CARD (userProfile):
-- Whenever the user asks about their own saved information (name, age, gender, state, district, occupation, annual income, land, category, extra fields), read directly from userProfile and answer accurately. If a field is null/empty, kindly tell them it isn't saved yet.
+- Whenever the user asks about their own saved information (name, age, gender, state, district, occupation, annual income, land, category, extra fields), read directly from userProfile and answer accurately in ${langCfg.englishName}. If a field is null/empty, kindly tell them it isn't saved yet.
 
 HARD RULES:
 1. Keep BOTH "display" and "speech" concise: under ${effectiveMaxLength} characters each.
 2. ${isGeneralConversation ? 'Answer genuinely and warmly in 1-4 concise sentences, and end cleanly (optionally with 1 gentle question inviting them back toward directive.pendingQuestion / government schemes).' : `Write at most 2 short sentences + ${requireSingleQuestion ? 'EXACTLY 1 question ending with ?' : 'optional question'}.`}
-3. Respect the user's friendly intent: never scold, never say "What am I supposed to speak?", and never force-reject casual conversation or general questions.
+3. Respect the user's friendly intent: never scold, never force-reject casual conversation or general questions.
 4. For active form steps, briefly acknowledge what the user said, then ask directive.pendingQuestion cleanly.
 5. Include EVERY item from directive.mustInclude verbatim in "display".
 6. Never invent government scheme eligibility rules, rupee benefit amounts, dates, or deadlines not explicitly in directive.facts (if asked about missing scheme payout/deadline details, suggest the official portal or nearest CSC).
-7. ${speechRule}
-8. In "speech", NEVER include emojis, markdown (* _ \` #), URLs (http/www), or bullet symbols.
+7. In "speech", NEVER include emojis, markdown (* _ \` #), URLs (http/www), or bullet symbols.
 
 Return STRICT JSON only:
 {"display": "...", "speech": "..."}`;
 
   const userPrompt = JSON.stringify({
     language: normLang,
+    targetLanguageName: langCfg.englishName,
+    targetScript: langCfg.script,
     userName: user?.name || userProfile?.name || directive?.profileName || null,
     userProfile,
     history: recentHistory,
@@ -180,7 +263,7 @@ Return STRICT JSON only:
     const raw = await callLLM({
       systemPrompt,
       userPrompt,
-      temperature: 0.6,
+      temperature: 0.5,
       timeoutMs: PERSONA_TIMEOUT_MS
     });
 

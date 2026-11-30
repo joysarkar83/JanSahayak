@@ -7,7 +7,7 @@ import Scheme from '../models/Scheme.js';
 import User from '../models/User.js';
 import { createInitialDialogueState, normalizeFieldToEnglish, processDialogueTurn } from '../services/dialogue.js';
 import { callLLMJson } from '../services/llm.js';
-import { composeReply } from '../services/persona.js';
+import { composeReply, translateReplyForLanguage } from '../services/persona.js';
 import { fuzzyMatchScheme } from '../services/schemeMatcher.js';
 
 const router = express.Router();
@@ -307,6 +307,10 @@ router.post('/turn', requireAuth, async (req, res) => {
     });
 
     const cleanUserText = String(transcript || '').trim();
+    nextState.lastResponse = {
+      ...(nextState.lastResponse || {}),
+      intent: turnResult.meta?.intent || null
+    };
     nextState.history = [
       ...recentHistory,
       ...(cleanUserText ? [{ role: 'user', text: cleanUserText }] : []),
@@ -405,11 +409,37 @@ router.post('/turn', requireAuth, async (req, res) => {
  */
 router.post('/reprompt', requireAuth, async (req, res) => {
   try {
-    const { state = null, conversationId = null, language = 'hinglish' } = req.body || {};
+    const {
+      state = null,
+      conversationId = null,
+      language = 'hinglish',
+      lastAssistantText = ''
+    } = req.body || {};
     const msgKey = state?.lastResponse?.messageKey || 'chat.initialPrompt';
     const params = state?.lastResponse?.params || {};
 
-    const { display, speech } = resolveFallbackStrings(language, msgKey, params);
+    const fallback = resolveFallbackStrings(language, msgKey, params);
+    let display = fallback.display;
+    let speech = fallback.speech;
+
+    // For open-ended/LLM replies, translate the actual message into the selected language & script
+    const isDynamicTurn =
+      lastAssistantText &&
+      state?.stage !== 'greeting' &&
+      (state?.lastResponse?.intent === 'conversation' ||
+        state?.lastResponse?.intent === 'qa' ||
+        msgKey === 'chat.generalConversation');
+
+    if (isDynamicTurn) {
+      const translated = await translateReplyForLanguage({
+        text: lastAssistantText,
+        language,
+        fallbackDisplay: fallback.display,
+        fallbackSpeech: fallback.speech
+      });
+      display = translated.display;
+      speech = translated.speech;
+    }
 
     if (conversationId) {
       await Conversation.findOneAndUpdate(

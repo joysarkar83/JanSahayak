@@ -280,7 +280,7 @@ function ScriptGyroScene({ interactionRef, isDark }) {
 export function HeroMicOrbView({ scrollProgressRef, hovered = false, pointerRef = null, isDark = false }) {
   return (
     <View className="w-full h-full">
-      <PerspectiveCamera makeDefault position={[0, 0, 3.8]} fov={40} />
+      <PerspectiveCamera makeDefault position={[0, 0, 5.2]} fov={38} />
       <ambientLight intensity={0.85} />
       <Orb3D
         state="idle"
@@ -289,7 +289,7 @@ export function HeroMicOrbView({ scrollProgressRef, hovered = false, pointerRef 
         scrollProgressRef={scrollProgressRef}
         pointerParallax
         pointerRef={pointerRef}
-        scale={1.08}
+        scale={0.86}
       />
     </View>
   );
@@ -298,11 +298,13 @@ export function HeroMicOrbView({ scrollProgressRef, hovered = false, pointerRef 
 export function VoiceMatrix3DView({ interactionRef, isDark = false }) {
   return (
     <View className="w-full h-full">
-      <PerspectiveCamera makeDefault position={[0, 0.4, 4.5]} fov={40} />
+      <PerspectiveCamera makeDefault position={[0, 0.35, 6.4]} fov={38} />
       <ambientLight intensity={0.9} />
       <directionalLight position={[4, 6, 4]} intensity={1.7} color="#FFFFFF" />
       <pointLight position={[-3, -2, 3]} intensity={1.1} color="#FF5B2E" />
-      <VoiceMatrixScene interactionRef={interactionRef} isDark={isDark} />
+      <group scale={0.74}>
+        <VoiceMatrixScene interactionRef={interactionRef} isDark={isDark} />
+      </group>
     </View>
   );
 }
@@ -310,11 +312,13 @@ export function VoiceMatrix3DView({ interactionRef, isDark = false }) {
 export function SchemeVault3DView({ interactionRef, isDark = false }) {
   return (
     <View className="w-full h-full">
-      <PerspectiveCamera makeDefault position={[0, 0, 4.3]} fov={40} />
+      <PerspectiveCamera makeDefault position={[0, 0, 5.8]} fov={38} />
       <ambientLight intensity={0.85} />
       <directionalLight position={[3, 4, 4]} intensity={1.65} color="#FFFFFF" />
       <pointLight position={[-3, -2, 2]} intensity={1.25} color="#FF5B2E" />
-      <SchemeVaultScene interactionRef={interactionRef} isDark={isDark} />
+      <group scale={0.76}>
+        <SchemeVaultScene interactionRef={interactionRef} isDark={isDark} />
+      </group>
     </View>
   );
 }
@@ -322,11 +326,13 @@ export function SchemeVault3DView({ interactionRef, isDark = false }) {
 export function ScriptGyro3DView({ interactionRef, isDark = false }) {
   return (
     <View className="w-full h-full">
-      <PerspectiveCamera makeDefault position={[0, 0, 4.3]} fov={40} />
+      <PerspectiveCamera makeDefault position={[0, 0, 5.6]} fov={38} />
       <ambientLight intensity={0.85} />
       <directionalLight position={[3, 3, 4]} intensity={1.65} color="#FFFFFF" />
       <pointLight position={[-3, 2, 2]} intensity={1.0} color="#FF5B2E" />
-      <ScriptGyroScene interactionRef={interactionRef} isDark={isDark} />
+      <group scale={0.76}>
+        <ScriptGyroScene interactionRef={interactionRef} isDark={isDark} />
+      </group>
     </View>
   );
 }

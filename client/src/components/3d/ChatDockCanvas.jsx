@@ -35,11 +35,11 @@ export default function ChatDockCanvas({
       <div className="w-24 h-24 pointer-events-none">
         <Canvas
           dpr={[1, 1.5]}
-          camera={{ position: [0, 0, 3.6], fov: 42 }}
+          camera={{ position: [0, 0, 4.7], fov: 38 }}
           frameloop={isActive ? 'always' : 'demand'}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
         >
-          <Orb3D state={state} level={level} isDark={isDark} pointerParallax={false} scale={0.95} />
+          <Orb3D state={state} level={level} isDark={isDark} pointerParallax={false} scale={0.78} />
         </Canvas>
       </div>
 
