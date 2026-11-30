@@ -7,17 +7,17 @@ export default function SchemeCardList({ cards = [], selectedSchemeId = null, on
       {cards.map((card, idx) => {
         const isSelected = selectedSchemeId === card.scheme.id;
         return (
-          <div key={card.scheme.id} className="relative pl-5">
+          <div key={card.scheme.id} className="relative ps-5">
             {/* Thin 1px connector line & node dot */}
             <span
               aria-hidden="true"
-              className={`absolute left-1.5 top-7 w-2.5 h-2.5 rounded-full border transition-colors ${
+              className={`absolute start-1.5 top-7 w-2.5 h-2.5 rounded-full border transition-colors ${
                 isSelected ? 'bg-accent border-accent' : 'bg-surface border-border'
               }`}
             />
             <span
               aria-hidden="true"
-              className={`absolute left-4 top-8 w-2 h-px transition-colors ${
+              className={`absolute start-4 top-8 w-2 h-px transition-colors ${
                 isSelected ? 'bg-accent' : 'bg-border'
               }`}
             />
@@ -25,7 +25,7 @@ export default function SchemeCardList({ cards = [], selectedSchemeId = null, on
             <button
               type="button"
               onClick={() => onSelect(idx)}
-              className="w-full text-left group focus:outline-none"
+              className="w-full text-start group focus:outline-none"
             >
               <Card
                 className={`p-5 transition-all duration-150 group-hover:-translate-y-0.5 ${

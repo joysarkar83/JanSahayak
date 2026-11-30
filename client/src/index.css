@@ -3,17 +3,38 @@
 @tailwind utilities;
 
 @layer base {
+  :root {
+    --font-script: "Inter";
+  }
+
   html {
     font-size: 16px;
     background-color: #F3F2EE;
     color: #0E0E0E;
   }
 
+  /* RTL support: when dir=rtl is set on <html> */
+  html[dir="rtl"] {
+    text-align: right;
+  }
+
   body {
-    font-family: 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
+    font-family: var(--font-script), 'Inter', 'Noto Sans Devanagari', system-ui, -apple-system, sans-serif;
     background-color: #F3F2EE;
     color: #0E0E0E;
     line-height: 1.5;
+  }
+
+  /* Non-Latin headings use the script font at weight 700 */
+  h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-script), 'Doto', 'DotGothic16', 'Inter', system-ui, sans-serif;
+  }
+
+  /* For Latin scripts (en, hinglish), headings use Doto display font */
+  :is(html[lang="en"], html[lang="hinglish"]) h1,
+  :is(html[lang="en"], html[lang="hinglish"]) h2,
+  :is(html[lang="en"], html[lang="hinglish"]) h3 {
+    font-family: 'Doto', 'DotGothic16', 'Inter', sans-serif;
   }
 }
 
@@ -56,6 +77,29 @@
   }
 }
 
+@keyframes wordReveal {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes strikethrough {
+  from { text-decoration-color: transparent; }
+  to   { text-decoration-color: currentColor; }
+}
+
+@keyframes ticker {
+  0%   { opacity: 0; transform: translateY(8px); }
+  10%  { opacity: 1; transform: translateY(0); }
+  90%  { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; transform: translateY(-8px); }
+}
+
 .animate-orb-slow {
   animation: orbPulseSlow 3.6s ease-in-out infinite;
 }
@@ -68,10 +112,26 @@
   animation: orbSpin 1.1s linear infinite;
 }
 
+.animate-word-reveal {
+  animation: wordReveal 0.18s ease-out forwards;
+}
+
+.animate-ticker {
+  animation: ticker 2s ease-in-out infinite;
+}
+
+.animate-strikethrough {
+  text-decoration: line-through;
+  animation: strikethrough 0.4s ease-out forwards;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-orb-slow,
   .animate-orb-ripple,
-  .animate-orb-spin {
+  .animate-orb-spin,
+  .animate-word-reveal,
+  .animate-ticker,
+  .animate-strikethrough {
     animation: none !important;
   }
   * {

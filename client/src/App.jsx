@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { useLanguageRuntime } from './i18n/index.js';
 import ChatPage from './pages/ChatPage.jsx';
 import HelperPage from './pages/HelperPage.jsx';
 import LandingPage from './pages/LandingPage.jsx';
@@ -11,6 +12,8 @@ import { apiRequest, getAuthToken, getSavedUser, setAuthToken, setSavedUser } fr
 export default function App() {
   const [user, setUser] = useState(() => getSavedUser());
   const [checking, setChecking] = useState(() => Boolean(getAuthToken()));
+
+  useLanguageRuntime(user?.language || 'hinglish');
 
   useEffect(() => {
     const token = getAuthToken();

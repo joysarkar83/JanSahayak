@@ -86,8 +86,9 @@ dist
 # NitroJS
 .nitro/
 
-# Gatsby files
+# Cache directories
 .cache/
+server/.cache/tts/
 # Comment in the public line in if your project uses Gatsby and not Next.js
 # https://nextjs.org/blog/next-9-1#public-directory-support
 # public
@@ -127,6 +128,7 @@ dist
 
 # Stores Visual Studio Code versions used for testing Visual Studio Code extensions
 .vscode-test
+.vscode
 
 # pnpm
 .pnpm-store

@@ -83,7 +83,7 @@ export default function FieldChecklist({ scheme, draftFields = {}, pendingFields
               </div>
 
               {isFilled && (
-                <div className="pl-7 mt-0.5 text-sm text-ink/80 break-all">{String(val)}</div>
+                <div className="ps-7 mt-0.5 text-sm text-ink/80 break-all text-start">{String(val)}</div>
               )}
             </li>
           );

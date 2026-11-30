@@ -1,18 +1,24 @@
 import express from 'express';
 import bcrypt from 'bcryptjs';
+import { LANGUAGE_CODES } from '../i18n/languages.js';
 import User from '../models/User.js';
 import { requireAuth, signToken } from '../middleware/auth.js';
 
 const router = express.Router();
 
-const ALLOWED_LANGUAGES = ['hi', 'hinglish', 'en', 'other'];
+const ALLOWED_LANGUAGES = LANGUAGE_CODES;
+
+function normalizeLanguage(code) {
+  if (code === 'other') return 'hne';
+  return ALLOWED_LANGUAGES.includes(code) ? code : 'hinglish';
+}
 
 function sanitizeUser(user) {
   return {
     id: String(user._id),
     name: user.name,
     phone: user.phone,
-    language: user.language,
+    language: normalizeLanguage(user.language),
     profile: {
       name: user.profile?.name ?? null,
       age: user.profile?.age ?? null,
@@ -47,7 +53,7 @@ router.post('/signup', async (req, res) => {
     }
 
     const passwordHash = await bcrypt.hash(String(password), 10);
-    const validLang = ALLOWED_LANGUAGES.includes(language) ? language : 'hinglish';
+    const validLang = normalizeLanguage(language);
 
     const user = await User.create({
       name: String(name).trim(),
@@ -111,8 +117,13 @@ router.put('/profile', requireAuth, async (req, res) => {
     }
 
     const { language, profile } = req.body || {};
-    if (language && ALLOWED_LANGUAGES.includes(language)) {
-      user.language = language;
+    if (language) {
+      const nextLang = normalizeLanguage(language);
+      if (language === 'other' || ALLOWED_LANGUAGES.includes(language)) {
+        user.language = nextLang;
+      }
+    } else if (user.language === 'other') {
+      user.language = 'hne';
     }
 
     if (profile && typeof profile === 'object') {

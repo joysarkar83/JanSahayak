@@ -12,6 +12,7 @@
   },
   "landing": {
     "headline": "SPEAK. FILL. DONE.",
+    "speakWord": "Bolein",
     "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
     "nodes": {
       "scheme": "Scheme",
@@ -35,6 +36,12 @@
     "ctaText": "Start by speaking",
     "ctaBtn": "Open Voice Assistant"
   },
+  "languagePicker": {
+    "title": "Apni bhasha chunein",
+    "search": "Bhasha khojein...",
+    "noResults": "Koi bhasha nahi mili",
+    "voiceUnavailable": "Is bhasha mein awaaz abhi uplabdh nahi hai"
+  },
   "auth": {
     "loginTitle": "JanSahayak mein Login karein",
     "signupTitle": "Naya Account banayein",
@@ -47,14 +54,28 @@
     "toSignup": "Naya account banana hai? Sign up karein",
     "toLogin": "Pehle se account hai? Login karein",
     "languages": {
-      "hi": "Hindi",
-      "hinglish": "Hinglish",
       "en": "English",
-      "other": "Other"
+      "hinglish": "Hinglish",
+      "hi": "Hindi",
+      "mr": "Marathi",
+      "hne": "Chhattisgarhi",
+      "bn": "Bengali",
+      "as": "Assamese",
+      "gu": "Gujarati",
+      "pa": "Punjabi",
+      "kn": "Kannada",
+      "ml": "Malayalam",
+      "mni": "Manipuri",
+      "or": "Odia",
+      "sat": "Santali",
+      "ur": "Urdu",
+      "te": "Telugu",
+      "ta": "Tamil"
     }
   },
   "chat": {
     "initialPrompt": "Aap kis yojana ka form bharna chahte hain? Pata nahi ho to apni baat bataiye.",
+    "initialPromptSpeech": "आप किस योजना का form भरना चाहते हैं? पता नहीं हो तो अपनी बात बताइए।",
     "quickKnow": "Yojana pata hai",
     "quickDontKnow": "Pata nahi",
     "askSchemeName": "Kripya yojana ka naam bataiye.",
@@ -84,13 +105,36 @@
     "confirmNo": "Nahi, badalna hai",
     "openHelper": "Portal Helper kholein",
     "quietError": "Awaaz saaf nahi aayi, kripya dobara bolein.",
+    "quietErrorSpeech": "आवाज़ साफ़ नहीं आई, कृपया दोबारा बोलिए।",
     "lowConfidenceError": "Kripya saaf bolein ya neeche box mein likh dein.",
     "noMatchError": "Abhi koi sahi yojana match nahi hui. Kripya apni umar, kaam, rajya aur aay ke baare mein aur batayein.",
     "networkSavedLocal": "Network fail hua. Aapka draft localStorage mein save ho gaya hai.",
+    "networkSavedLocalSpeech": "Network fail हुआ। आपका draft localStorage में save हो गया है।",
     "readBackAsk": "Kya yeh sahi hai?",
+    "readBackAskSpeech": "क्या यह सही है?",
     "draftSavedMsg": "Aapka draft save ho gaya hai! Ab aap Portal Helper khol sakte hain.",
     "selectCardPrompt": "Aapke liye yeh yojanaayein match hui hain. Tap karein ya bolein: pehla, dusra...",
     "schemeSelectedPrefix": "Chuni gayi yojana:",
+    "voiceUnavailable": "Is bhasha mein awaaz abhi uplabdh nahi hai",
+    "repeatLabel": "Dobara bolo",
+    "yesChip": "Haan",
+    "noChip": "Nahi",
+    "dontKnowChip": "Pata nahi",
+    "replay": "Dobara sunein",
+    "copy": "Copy karein",
+    "copied": "Copied",
+    "welcomeTitle": "Namaste {name}! Kaise madad karoon?",
+    "welcomeSubtitle": "Aap bolkar ya neeche diye gaye udharan tap karke shuru kar sakte hain:",
+    "examples": [
+      "Mujhe PM-KISAN ka form bharna hai",
+      "Main Raipur se kisan hoon, 1.5 acre zameen hai",
+      "PM-KISAN ke liye kya documents lagte hain?"
+    ],
+    "qaSchemeInfo": "{schemeName}: {summary} {nextPrompt}",
+    "qaNoScheme": "Main PM-KISAN, PMAY-G, Ayushman Bharat, Mahtari Vandan jaise 10 yojanaon mein madad kar sakta hoon. Adhik jankari ke liye nazdeeki CSC par jaayein. {nextPrompt}",
+    "metaPaused": "Theek hai, main ruk gaya hoon. Jab taiyaar hon to mic dabayein ya likhein.",
+    "metaGreeting": "Namaste! Main Sahayak hoon, aapki yojana form bharne mein madad karne ke liye. {nextPrompt}",
+    "metaThanks": "Aapka swagat hai! Aage badhne ke liye apna agla jawab batayein. {nextPrompt}",
     "confirmRisky": {
       "name": "Kya aapka naam {value} hai?",
       "annual_income": "Kya aapki aay {value} rupaye hai?",

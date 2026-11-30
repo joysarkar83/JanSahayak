@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { LANGUAGE_CODES } from '../i18n/languages.js';
 
 const profileSchema = new mongoose.Schema(
   {
@@ -23,7 +24,7 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true },
     language: {
       type: String,
-      enum: ['hi', 'hinglish', 'en', 'other'],
+      enum: LANGUAGE_CODES,
       default: 'hinglish'
     },
     profile: {

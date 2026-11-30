@@ -12,6 +12,7 @@
   },
   "landing": {
     "headline": "SPEAK. FILL. DONE.",
+    "speakWord": "Speak",
     "subline": "अपनी भाषा में बोलिए — जनसहायक खुद सही सरकारी योजना खोजकर आपका फॉर्म तैयार कर देगा।",
     "nodes": {
       "scheme": "Scheme",
@@ -35,6 +36,12 @@
     "ctaText": "Start by speaking",
     "ctaBtn": "Launch Voice Assistant"
   },
+  "languagePicker": {
+    "title": "Choose your language",
+    "search": "Search languages...",
+    "noResults": "No languages found",
+    "voiceUnavailable": "Voice not available in this language yet"
+  },
   "auth": {
     "loginTitle": "Log in to JanSahayak",
     "signupTitle": "Create your account",
@@ -47,10 +54,23 @@
     "toSignup": "New user? Create an account",
     "toLogin": "Already have an account? Log in",
     "languages": {
-      "hi": "Hindi",
-      "hinglish": "Hinglish",
       "en": "English",
-      "other": "Other"
+      "hinglish": "Hinglish",
+      "hi": "Hindi",
+      "mr": "Marathi",
+      "hne": "Chhattisgarhi",
+      "bn": "Bengali",
+      "as": "Assamese",
+      "gu": "Gujarati",
+      "pa": "Punjabi",
+      "kn": "Kannada",
+      "ml": "Malayalam",
+      "mni": "Manipuri",
+      "or": "Odia",
+      "sat": "Santali",
+      "ur": "Urdu",
+      "te": "Telugu",
+      "ta": "Tamil"
     }
   },
   "chat": {
@@ -91,6 +111,26 @@
     "draftSavedMsg": "Your draft is saved! You can now open Portal Helper.",
     "selectCardPrompt": "Here are matching schemes for you. Tap one or say: pehla, dusra...",
     "schemeSelectedPrefix": "Selected scheme:",
+    "voiceUnavailable": "Voice not available in this language yet",
+    "repeatLabel": "Dobara bolo",
+    "yesChip": "Haan",
+    "noChip": "Nahi",
+    "dontKnowChip": "Pata nahi",
+    "replay": "Replay audio",
+    "copy": "Copy message",
+    "copied": "Copied",
+    "welcomeTitle": "Namaste {name}! Kaise madad karoon?",
+    "welcomeSubtitle": "Aap bolkar ya neeche diye gaye udharan tap karke shuru kar sakte hain:",
+    "examples": [
+      "Mujhe PM-KISAN ka form bharna hai",
+      "Main Raipur se kisan hoon, 1.5 acre zameen hai",
+      "PM-KISAN ke liye kya documents lagte hain?"
+    ],
+    "qaSchemeInfo": "{schemeName}: {summary} {nextPrompt}",
+    "qaNoScheme": "Main PM-KISAN, PMAY-G, Ayushman Bharat, Mahtari Vandan jaise 10 yojanaon mein madad kar sakta hoon. Kripya kisi yojana ka naam poochein ya nazdeeki CSC par jaayein. {nextPrompt}",
+    "metaPaused": "Theek hai, main ruk gaya hoon. Jab taiyaar hon to mic dabayein ya likhein.",
+    "metaGreeting": "Namaste! Main Sahayak hoon, aapki yojana form bharne mein madad karne ke liye. {nextPrompt}",
+    "metaThanks": "Aapka swagat hai! Aage badhne ke liye kripya apna agla jawab batayein. {nextPrompt}",
     "confirmRisky": {
       "name": "Is your full name {value}?",
       "annual_income": "Is your annual income {value} rupees?",

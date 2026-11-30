@@ -14,8 +14,24 @@ export default {
         danger: '#DC2626'
       },
       fontFamily: {
+        // Doto stays for Latin display only
         display: ['"Doto"', '"DotGothic16"', '"Noto Sans Devanagari"', 'sans-serif'],
-        sans: ['"Inter"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif']
+        // Inter for body; script font injected via --font-script CSS var
+        sans: [
+          '"Inter"',
+          '"Noto Sans Devanagari"',
+          '"Noto Sans Bengali"',
+          '"Noto Sans Gujarati"',
+          '"Noto Sans Gurmukhi"',
+          '"Noto Sans Kannada"',
+          '"Noto Sans Malayalam"',
+          '"Noto Sans Telugu"',
+          '"Noto Sans Tamil"',
+          'system-ui',
+          'sans-serif'
+        ],
+        // Dynamic script font (set via CSS var by fontLoader.js)
+        script: ['var(--font-script)', '"Inter"', '"Noto Sans Devanagari"', 'system-ui', 'sans-serif']
       },
       borderRadius: {
         card: '20px',

@@ -2,13 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronDown, LogOut, Settings, User } from 'lucide-react';
 import { getStrings } from '../i18n/index.js';
-
-const LANG_OPTIONS = [
-  { id: 'hinglish', label: 'Hinglish' },
-  { id: 'hi', label: 'हिन्दी' },
-  { id: 'en', label: 'EN' },
-  { id: 'other', label: 'CG' }
-];
+import LanguagePicker from './LanguagePicker.jsx';
 
 export default function ChatTopBar({ user, onLanguageChange, onLogout }) {
   const [menuOpen, setMenuOpen] = useState(false);
@@ -26,67 +20,54 @@ export default function ChatTopBar({ user, onLanguageChange, onLogout }) {
         </span>
       </Link>
 
-      {/* Segmented Language Pill */}
-      <div
-        role="group"
-        aria-label={s.auth.language}
-        className="inline-flex items-center bg-surface border border-border rounded-full p-1 shadow-card"
-      >
-        {LANG_OPTIONS.map((opt) => {
-          const active = language === opt.id;
-          return (
-            <button
-              key={opt.id}
-              type="button"
-              onClick={() => onLanguageChange?.(opt.id)}
-              className={`min-h-[36px] px-3 rounded-full text-xs sm:text-sm font-medium transition-colors ${
-                active ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
-              }`}
-            >
-              {opt.label}
-            </button>
-          );
-        })}
-      </div>
+      <div className="flex items-center gap-2.5">
+        {/* Searchable Language Picker Popover */}
+        <LanguagePicker
+          compact
+          value={language}
+          onChange={onLanguageChange}
+          uiLang={language}
+        />
 
-      {/* Profile Menu */}
-      <div className="relative">
-        <button
-          type="button"
-          onClick={() => setMenuOpen((v) => !v)}
-          className="min-h-[48px] px-3.5 rounded-full bg-surface border border-border inline-flex items-center gap-2 text-sm font-medium text-ink hover:border-ink/40 transition-colors"
-        >
-          <User className="w-4 h-4 text-muted" />
-          <span className="hidden sm:inline max-w-[120px] truncate">{user?.name}</span>
-          <ChevronDown className="w-4 h-4 text-muted" />
-        </button>
-
-        {menuOpen && (
-          <div
-            className="absolute right-0 mt-2 w-48 bg-surface border border-border rounded-[16px] shadow-card py-1.5 z-40"
-            onMouseLeave={() => setMenuOpen(false)}
+        {/* Profile Menu */}
+        <div className="relative">
+          <button
+            type="button"
+            onClick={() => setMenuOpen((v) => !v)}
+            className="min-h-[44px] px-3.5 rounded-full bg-surface border border-border inline-flex items-center gap-2 text-sm font-medium text-ink hover:border-ink/40 transition-colors"
           >
-            <Link
-              to="/settings"
-              onClick={() => setMenuOpen(false)}
-              className="flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-ink hover:bg-bg transition-colors"
+            <User className="w-4 h-4 text-muted" />
+            <span className="hidden sm:inline max-w-[120px] truncate">{user?.name}</span>
+            <ChevronDown className="w-4 h-4 text-muted" />
+          </button>
+
+          {menuOpen && (
+            <div
+              className="absolute end-0 mt-2 w-48 bg-surface border border-border rounded-[16px] shadow-card py-1.5 z-40"
+              onMouseLeave={() => setMenuOpen(false)}
             >
-              <Settings className="w-4 h-4 text-muted" />
-              {s.nav.settings}
-            </Link>
-            <button
-              type="button"
-              onClick={() => {
-                setMenuOpen(false);
-                onLogout();
-              }}
-              className="w-full flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-danger hover:bg-bg transition-colors text-left"
-            >
-              <LogOut className="w-4 h-4" />
-              {s.nav.logout}
-            </button>
-          </div>
-        )}
+              <Link
+                to="/settings"
+                onClick={() => setMenuOpen(false)}
+                className="flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-ink hover:bg-bg transition-colors text-start"
+              >
+                <Settings className="w-4 h-4 text-muted" />
+                {s.nav.settings}
+              </Link>
+              <button
+                type="button"
+                onClick={() => {
+                  setMenuOpen(false);
+                  onLogout();
+                }}
+                className="w-full flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-danger hover:bg-bg transition-colors text-start"
+              >
+                <LogOut className="w-4 h-4" />
+                {s.nav.logout}
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     </header>
   );

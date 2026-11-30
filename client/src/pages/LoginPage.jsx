@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import LanguagePicker from '../components/LanguagePicker.jsx';
 import { Button, Card, Input } from '../components/ui/index.js';
-import { getStrings } from '../i18n/index.js';
+import { useLanguageRuntime } from '../i18n/index.js';
 import { apiRequest, setAuthToken, setSavedUser } from '../utils/api.js';
 
 export default function LoginPage({ onAuthSuccess }) {
@@ -12,7 +13,7 @@ export default function LoginPage({ onAuthSuccess }) {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  const s = getStrings(lang);
+  const s = useLanguageRuntime(lang);
 
   async function handleSubmit(e) {
     e.preventDefault();
@@ -45,30 +46,20 @@ export default function LoginPage({ onAuthSuccess }) {
             <span className="font-display uppercase text-lg tracking-wide text-ink">{s.appName}</span>
           </Link>
 
-          <select
-            value={lang}
-            onChange={(e) => setLang(e.target.value)}
-            aria-label={s.auth.language}
-            className="min-h-[48px] border border-border rounded-full px-3 text-sm font-medium bg-surface text-ink focus:border-ink focus:outline-none"
-          >
-            <option value="hinglish">{s.auth.languages.hinglish}</option>
-            <option value="hi">{s.auth.languages.hi}</option>
-            <option value="en">{s.auth.languages.en}</option>
-            <option value="other">{s.auth.languages.other}</option>
-          </select>
+          <LanguagePicker compact value={lang} onChange={setLang} uiLang={lang} />
         </div>
 
-        <h1 className="font-display uppercase text-2xl text-ink mb-6">{s.auth.loginTitle}</h1>
+        <h1 className="text-2xl font-bold text-ink mb-6 text-start">{s.auth.loginTitle}</h1>
 
         {error && (
-          <div className="mb-4 p-3.5 rounded-[14px] bg-danger/10 border border-danger/30 text-danger text-sm font-medium">
+          <div className="mb-4 p-3.5 rounded-[14px] bg-danger/10 border border-danger/30 text-danger text-sm font-medium text-start">
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.phone}</label>
+            <label className="block text-sm font-medium text-ink mb-1.5 text-start">{s.auth.phone}</label>
             <Input
               type="tel"
               required
@@ -79,7 +70,7 @@ export default function LoginPage({ onAuthSuccess }) {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-ink mb-1.5">{s.auth.password}</label>
+            <label className="block text-sm font-medium text-ink mb-1.5 text-start">{s.auth.password}</label>
             <Input
               type="password"
               required
