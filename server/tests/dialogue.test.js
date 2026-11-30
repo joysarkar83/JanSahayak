@@ -516,3 +516,61 @@ test('16. Deterministic matchers recognize Hinglish, Devanagari, and English com
   assert.deepEqual(matchDeterministicCommand('बदल दो'), { type: 'correction_hint' });
   assert.deepEqual(matchDeterministicCommand('pata nahi'), { type: 'skip' });
 });
+
+test('17. Grounded Q&A mid-form answers from Scheme facts and keeps pending question', async () => {
+  const pmKisan = SCHEMES_SEED.find((s) => s.id === 'pm-kisan');
+  const state = {
+    ...createInitialDialogueState({ name: 'Ramesh' }),
+    stage: 'slot_filling',
+    selectedSchemeId: 'pm-kisan',
+    selectedScheme: pmKisan,
+    draftFields: { name: 'Ramesh' },
+    activeField: 'age'
+  };
+
+  const res = await processDialogueTurn({
+    transcript: 'PM-KISAN kya hai?',
+    state,
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+
+  assert.equal(res.messageKey, 'chat.qaSchemeInfo');
+  assert.equal(res.state.stage, 'slot_filling');
+  assert.equal(res.state.activeField, 'age');
+  assert.equal(res.params.nextPromptKey, 'questions.age');
+  assert.equal(res.meta.facts.portalUrl, 'https://pmkisan.gov.in');
+  assert.equal(res.meta.facts.benefitAmountsOrDeadlinesStored, false);
+});
+
+test('18. Meta-intents ("dobara bolo", "ruko") preserve state cleanly', async () => {
+  const pmKisan = SCHEMES_SEED.find((s) => s.id === 'pm-kisan');
+  const state = {
+    ...createInitialDialogueState({ name: 'Ramesh' }),
+    stage: 'slot_filling',
+    selectedSchemeId: 'pm-kisan',
+    selectedScheme: pmKisan,
+    draftFields: { name: 'Ramesh' },
+    activeField: 'age',
+    lastResponse: { messageKey: 'questions.age', params: { field: 'age' }, ui: {} }
+  };
+
+  const repeatRes = await processDialogueTurn({
+    transcript: 'dobara bolo',
+    state,
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+  assert.equal(repeatRes.messageKey, 'questions.age');
+  assert.equal(repeatRes.state.activeField, 'age');
+
+  const pauseRes = await processDialogueTurn({
+    transcript: 'ruko',
+    state,
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+  assert.equal(pauseRes.messageKey, 'chat.metaPaused');
+  assert.equal(pauseRes.meta.pauseVoice, true);
+  assert.equal(pauseRes.state.activeField, 'age');
+});

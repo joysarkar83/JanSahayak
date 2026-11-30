@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { composeReply, validateComposedReply } from '../services/persona.js';
+
+test('Persona validator accepts valid Hinglish reply with Devanagari speech and 1 question', () => {
+  const res = validateComposedReply(
+    {
+      display: 'Bahut badhiya Ramesh ji. Kya aapki annual income 60,000 rupaye hai?',
+      speech: 'बहुत बढ़िया रमेश जी। क्या आपकी annual income 60000 रुपये है?'
+    },
+    { mustInclude: ['Ramesh', '60000'], language: 'hinglish' }
+  );
+  assert.equal(res.valid, true);
+});
+
+test('Persona validator rejects reply exceeding 240 chars', () => {
+  const longText = 'A'.repeat(245) + '?';
+  const res = validateComposedReply(
+    { display: longText, speech: 'नमस्ते?' },
+    { language: 'hinglish' }
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Persona validator rejects missing mustInclude value', () => {
+  const res = validateComposedReply(
+    {
+      display: 'Ji, main samajh gaya. Aapki umar kya hai?',
+      speech: 'जी, मैं समझ गया। आपकी उम्र क्या है?'
+    },
+    { mustInclude: ['PM-KISAN'], language: 'hinglish' }
+  );
+  assert.equal(res.valid, false);
+});
+
+test('Persona validator requires exactly 1 question mark when requested', () => {
+  const twoQs = validateComposedReply(
+    {
+      display: 'Kya naam Ramesh hai? Aur umar kya hai?',
+      speech: 'क्या नाम रमेश है? और उम्र क्या है?'
+    },
+    { language: 'hinglish', requireSingleQuestion: true }
+  );
+  assert.equal(twoQs.valid, false);
+
+  const zeroQs = validateComposedReply(
+    {
+      display: 'Aapka form save ho gaya hai.',
+      speech: 'आपका form save हो गया है।'
+    },
+    { language: 'hinglish', requireSingleQuestion: true }
+  );
+  assert.equal(zeroQs.valid, false);
+});
+
+test('Persona validator rejects URLs, emojis, markdown, and bullets in speech', () => {
+  const withUrl = validateComposedReply(
+    { display: 'Portal dekhein?', speech: 'पोर्टल https://pmkisan.gov.in देखें?' },
+    { language: 'hi' }
+  );
+  assert.equal(withUrl.valid, false);
+
+  const withMarkdown = validateComposedReply(
+    { display: 'Badhiya?', speech: 'आपका **नाम** क्या है?' },
+    { language: 'hi' }
+  );
+  assert.equal(withMarkdown.valid, false);
+});
+
+test('Persona composeReply falls back cleanly on timeout or rejection', async () => {
+  const slowOrFailingLLM = async () => {
+    throw new Error('Aborted due to 2.5s timeout');
+  };
+
+  const out = await composeReply({
+    directive: { stage: 'slot_filling', mustInclude: [] },
+    language: 'hinglish',
+    fallbackDisplay: 'Aapki umar kitni saal hai?',
+    fallbackSpeech: 'आपकी उम्र कितनी साल है?',
+    callLLM: slowOrFailingLLM
+  });
+
+  assert.equal(out.usedFallback, true);
+  assert.equal(out.display, 'Aapki umar kitni saal hai?');
+  assert.equal(out.speech, 'आपकी उम्र कितनी साल है?');
+});
+
+test('Persona composeReply passes valid LLM reply without fallback', async () => {
+  const stubLLM = async () => ({
+    display: 'PM-KISAN kisanon ke liye yojana hai. Aapki umar kya hai?',
+    speech: 'PM-KISAN किसानों के लिए योजना है। आपकी उम्र क्या है?'
+  });
+
+  const out = await composeReply({
+    directive: { stage: 'qa', mustInclude: ['PM-KISAN'], facts: { name: 'PM-KISAN' } },
+    language: 'hinglish',
+    fallbackDisplay: 'Fallback?',
+    fallbackSpeech: 'Fallback?',
+    callLLM: stubLLM
+  });
+
+  assert.equal(out.usedFallback, false);
+  assert.ok(out.display.includes('PM-KISAN'));
+});

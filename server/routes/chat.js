@@ -1,10 +1,12 @@
 import express from 'express';
+import { resolveFallbackStrings } from '../i18n/serverStrings.js';
 import { requireAuth } from '../middleware/auth.js';
 import Draft from '../models/Draft.js';
 import Scheme from '../models/Scheme.js';
 import User from '../models/User.js';
 import { processDialogueTurn } from '../services/dialogue.js';
 import { callLLMJson } from '../services/llm.js';
+import { composeReply } from '../services/persona.js';
 import { fuzzyMatchScheme } from '../services/schemeMatcher.js';
 
 const router = express.Router();
@@ -191,8 +193,13 @@ Return STRICT JSON with exact structure:
 
 router.post('/turn', requireAuth, async (req, res) => {
   try {
-    const { transcript = '', state = null } = req.body || {};
-    const schemes = await Scheme.find({}).lean();
+    const { transcript = '', state = null, language: reqLang = null, history: clientHistory = null } = req.body || {};
+    const [schemes, currentUser] = await Promise.all([
+      Scheme.find({}).lean(),
+      User.findById(req.userId).lean()
+    ]);
+
+    const userLang = reqLang || currentUser?.language || 'hinglish';
 
     const turnResult = await processDialogueTurn({
       transcript,
@@ -230,7 +237,67 @@ router.post('/turn', requireAuth, async (req, res) => {
       nextState.draftId = String(draft._id);
     }
 
-    return res.json(turnResult);
+    const { display: fallbackDisplay, speech: fallbackSpeech } = resolveFallbackStrings(
+      userLang,
+      turnResult.messageKey,
+      turnResult.params || {}
+    );
+
+    const priorHistory = Array.isArray(clientHistory)
+      ? clientHistory
+      : Array.isArray(state?.history)
+        ? state.history
+        : [];
+    const recentHistory = priorHistory.slice(-8);
+
+    const mustInclude = [...(turnResult.meta?.mustInclude || [])];
+    if (turnResult.params?.value !== undefined && turnResult.params?.value !== null) {
+      mustInclude.push(turnResult.params.value);
+    }
+    if (turnResult.params?.schemeName) {
+      mustInclude.push(turnResult.params.schemeName);
+    }
+
+    const composed = await composeReply({
+      directive: {
+        stage: nextState?.stage,
+        userSaid: transcript,
+        messageKey: turnResult.messageKey,
+        intent: turnResult.meta?.intent || null,
+        pendingQuestion: fallbackDisplay,
+        mustInclude,
+        facts:
+          turnResult.meta?.facts ||
+          (nextState?.selectedScheme
+            ? {
+                name: nextState.selectedScheme.name,
+                requiredDocs: nextState.selectedScheme.requiredDocs,
+                portalUrl: nextState.selectedScheme.portalUrl
+              }
+            : null),
+        requireSingleQuestion:
+          turnResult.meta?.requireSingleQuestion ??
+          (nextState?.stage !== 'done' && !turnResult.meta?.pauseVoice)
+      },
+      history: recentHistory,
+      user: currentUser || { name: nextState?.profile?.name },
+      language: userLang,
+      fallbackDisplay,
+      fallbackSpeech
+    });
+
+    nextState.history = [
+      ...recentHistory,
+      { role: 'user', text: String(transcript).trim() },
+      { role: 'assistant', text: composed.display }
+    ].slice(-8);
+
+    return res.json({
+      ...turnResult,
+      display: composed.display,
+      speech: composed.speech,
+      pauseVoice: Boolean(turnResult.meta?.pauseVoice)
+    });
   } catch (err) {
     console.error('Turn route error:', err);
     return res.status(500).json({ error: err.message || 'Failed to process chat turn' });

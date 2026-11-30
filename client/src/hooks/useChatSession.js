@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getFieldLabel, getStrings, translateMessage } from '../i18n/index.js';
 import { apiRequest, saveDraftLocal, setSavedUser } from '../utils/api.js';
+import { useSpeech } from './useSpeech.js';
 import { useVoice } from './useVoice.js';
 
 function createInitialState(profile = {}) {
@@ -27,12 +28,14 @@ function createInitialState(profile = {}) {
     activeField: null,
     riskyQueue: [],
     failCount: 0,
-    lastUpdatedField: null
+    lastUpdatedField: null,
+    history: []
   };
 }
 
 export function useChatSession({ user, onUserUpdate, inputRef }) {
-  const language = user?.language || 'hinglish';
+  const rawLang = user?.language || 'hinglish';
+  const language = rawLang === 'other' ? 'hne' : rawLang;
   const s = getStrings(language);
 
   const [dialogueState, setDialogueState] = useState(() => createInitialState(user?.profile));
@@ -41,6 +44,7 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
       id: 'greeting-1',
       role: 'assistant',
       text: s.chat.initialPrompt,
+      speechText: s.chat.initialPromptSpeech || s.chat.initialPrompt,
       ui: {
         quickReplies: [
           { key: 'know_scheme', label: s.chat.quickKnow, value: s.chat.quickKnow },
@@ -62,38 +66,56 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
   const spokenGreetingRef = useRef(false);
   const sendTurnRef = useRef(null);
   const voiceRef = useRef(null);
+  const speechRef = useRef(null);
+
+  const speech = useSpeech({
+    language,
+    onSpeechStart: () => {
+      voiceRef.current?.pauseForSpeech();
+    },
+    onSpeechEnd: () => {
+      voiceRef.current?.resumeAfterSpeech();
+    }
+  });
+  speechRef.current = speech;
 
   const handleQuietTranscript = useCallback(() => {
     const lang = languageRef.current;
     const strings = getStrings(lang);
     const nextFails = (stateRef.current.failCount || 0) + 1;
+    const displayMsg = strings.chat.quietError;
+    const speechMsg = strings.chat.quietErrorSpeech || displayMsg;
 
     setDialogueState((prev) => ({ ...prev, failCount: nextFails }));
     setMessages((prev) => [
       ...prev,
-      { id: `a-quiet-${Date.now()}`, role: 'assistant', text: strings.chat.quietError }
+      { id: `a-quiet-${Date.now()}`, role: 'assistant', text: displayMsg, speechText: speechMsg }
     ]);
 
     if (nextFails >= 2) {
       voiceRef.current?.pauseAutoSendForInput();
       inputRef?.current?.focus();
     }
-    voiceRef.current?.speak(strings.chat.quietError);
+    speechRef.current?.speak(speechMsg, lang);
   }, [inputRef]);
 
   const voice = useVoice({
     language,
     onTranscriptReady: async (text) => {
-      await sendTurnRef.current?.(text);
+      await sendTurnRef.current?.(text, { fromVoice: true });
     },
-    onQuietTranscript: handleQuietTranscript
+    onQuietTranscript: handleQuietTranscript,
+    onInterruptSpeech: () => {
+      speechRef.current?.stop({ notifyEnd: false });
+    }
   });
   voiceRef.current = voice;
 
   useEffect(() => {
     if (!spokenGreetingRef.current) {
       spokenGreetingRef.current = true;
-      voice.speak(s.chat.initialPrompt);
+      const greetSpeech = s.chat.initialPromptSpeech || s.chat.initialPrompt;
+      speechRef.current?.speak(greetSpeech, language);
     }
   }, []);
 
@@ -119,19 +141,26 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
   }, []);
 
   const sendTurn = useCallback(
-    async (rawText) => {
+    async (rawText, { fromVoice = false } = {}) => {
       const text = String(rawText || '').trim();
       if (!text) {
         handleQuietTranscript();
         return;
       }
 
+      speechRef.current?.stop({ notifyEnd: false });
+
       const lang = languageRef.current;
       const strings = getStrings(lang);
 
       setMessages((prev) => [
         ...prev,
-        { id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`, role: 'user', text }
+        {
+          id: `u-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+          role: 'user',
+          text,
+          fromVoice
+        }
       ]);
       setBusy(true);
       setNetworkNotice('');
@@ -143,7 +172,8 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
             method: 'POST',
             body: JSON.stringify({
               transcript: text,
-              state: stateRef.current
+              state: stateRef.current,
+              language: lang
             })
           },
           { retryOnce: true }
@@ -176,16 +206,18 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
           onUserUpdate?.(updatedUser);
         }
 
-        const displayText = translateMessage(lang, res.messageKey, res.params || {});
-        const spokenText =
-          res.ui?.profileCard && nextState.stage === 'read_back'
-            ? buildSpokenReadBack(
-                lang,
-                res.ui.profileCard.schemeName,
-                res.ui.profileCard,
-                displayText
-              )
-            : displayText;
+        const fallbackDisplay = translateMessage(lang, res.messageKey, res.params || {});
+        const displayText = res.display || fallbackDisplay;
+        let spokenText = res.speech || displayText;
+
+        if (res.ui?.profileCard && nextState.stage === 'read_back') {
+          spokenText = buildSpokenReadBack(
+            lang,
+            res.ui.profileCard.schemeName,
+            res.ui.profileCard,
+            res.speech || strings.chat.readBackAskSpeech || displayText
+          );
+        }
 
         setMessages((prev) => [
           ...prev,
@@ -193,6 +225,7 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
             id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
             role: 'assistant',
             text: displayText,
+            speechText: spokenText,
             ui: res.ui || {},
             draftId: nextState.draftId || 'local'
           }
@@ -203,7 +236,10 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
           inputRef?.current?.focus();
         }
 
-        await voice.speak(spokenText);
+        await speech.speak(spokenText, lang);
+        if (res.pauseVoice) {
+          voice.stopListening();
+        }
       } catch {
         setNetworkNotice(strings.chat.networkSavedLocal);
         const cur = stateRef.current;
@@ -219,16 +255,22 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
             scheme: cur.selectedScheme
           });
         }
+        const netSpeech = strings.chat.networkSavedLocalSpeech || strings.chat.networkSavedLocal;
         setMessages((prev) => [
           ...prev,
-          { id: `a-net-${Date.now()}`, role: 'assistant', text: strings.chat.networkSavedLocal }
+          {
+            id: `a-net-${Date.now()}`,
+            role: 'assistant',
+            text: strings.chat.networkSavedLocal,
+            speechText: netSpeech
+          }
         ]);
-        await voice.speak(strings.chat.networkSavedLocal);
+        await speech.speak(netSpeech, lang);
       } finally {
         setBusy(false);
       }
     },
-    [buildSpokenReadBack, handleQuietTranscript, inputRef, onUserUpdate, triggerFieldFlash, user, voice]
+    [buildSpokenReadBack, handleQuietTranscript, inputRef, onUserUpdate, speech, triggerFieldFlash, user, voice]
   );
 
   sendTurnRef.current = sendTurn;
@@ -243,6 +285,7 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
   const changeLanguage = useCallback(
     async (nextLang) => {
       if (!user || nextLang === user.language) return;
+      speech.stop({ notifyEnd: false });
       const updatedUser = { ...user, language: nextLang };
       setSavedUser(updatedUser);
       onUserUpdate?.(updatedUser);
@@ -255,7 +298,7 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
         // local preference already updated
       }
     },
-    [onUserUpdate, user]
+    [onUserUpdate, speech, user]
   );
 
   return {
@@ -265,6 +308,7 @@ export function useChatSession({ user, onUserUpdate, inputRef }) {
     networkNotice,
     flashedField,
     voice,
+    speech,
     sendTurn,
     selectSchemeCard,
     changeLanguage

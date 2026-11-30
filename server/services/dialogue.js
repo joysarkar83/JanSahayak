@@ -183,6 +183,31 @@ const KNOW_SCHEME_PATTERNS = [
   /^पता\s*है$/
 ];
 
+const REPEAT_PATTERNS = [
+  /^(dobara|dubara|phir se|fir se|repeat|say again|once more)(\s+(bolo|boliye|batao|bataiye|kaho))?$/i,
+  /^(फिर\s*से|दोबारा|दुबारा)(\s*(बोलो|बोलिए|बताओ|बताइए))?$/
+];
+
+const PAUSE_PATTERNS = [
+  /^(ruko|rukiye|pause|wait|hold on|stop listening)$/i,
+  /^(रुको|रुकिए|ठहरो)$/
+];
+
+const GREETING_META_PATTERNS = [
+  /^(namaste|namaskar|hello|hi|hey|pranam)$/i,
+  /^(नमस्ते|नमस्कार|प्रणाम)$/
+];
+
+const THANKS_META_PATTERNS = [
+  /^(dhanyawad|dhanyavaad|shukriya|thanks|thank you)$/i,
+  /^(धन्यवाद|शुक्रिया)$/
+];
+
+const QA_PATTERNS = [
+  /\b(kya hai|kya hota|what is|documents?|dastavez|kagaz|kagaj|eligibility|patrata|age limit|max income|portal|website|kitna|kitni|benefit|deadline|last date)\b/i,
+  /(क्या है|क्या होता|दस्तावेज़|कागज़|पात्रता|कितना|कितनी|पोर्टल|वेबसाइट|अंतिम तिथि)/
+];
+
 const DEVANAGARI_SCHEME_ALIASES = [
   ['पीएम किसान', 'pm-kisan'],
   ['किसान सम्मान', 'pm-kisan'],
@@ -224,6 +249,22 @@ export function matchDeterministicCommand(transcript) {
     return { type: 'know_scheme' };
   }
 
+  if (REPEAT_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'repeat' };
+  }
+
+  if (PAUSE_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'pause' };
+  }
+
+  if (GREETING_META_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'greeting_meta' };
+  }
+
+  if (THANKS_META_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'thanks_meta' };
+  }
+
   if (SKIP_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
     return { type: 'skip' };
   }
@@ -248,6 +289,10 @@ export function matchDeterministicCommand(transcript) {
 
   if (CORRECTION_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
     return { type: 'correction_hint' };
+  }
+
+  if (QA_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'qa_hint' };
   }
 
   return { type: 'free_text' };
@@ -340,7 +385,8 @@ export function createInitialDialogueState(profile = {}) {
     activeField: null,
     riskyQueue: [],
     failCount: 0,
-    lastUpdatedField: null
+    lastUpdatedField: null,
+    lastResponse: null
   };
 }
 
@@ -471,7 +517,8 @@ Available schemes:
 ${schemeNames}
 
 Valid intent values:
-"know_scheme", "dont_know_scheme", "select_scheme", "provide_info", "correction", "pick_option", "confirm_yes", "confirm_no", "skip_field", "create_draft", "unclear"
+"know_scheme", "dont_know_scheme", "select_scheme", "provide_info", "correction", "pick_option", "confirm_yes", "confirm_no", "skip_field", "create_draft", "qa", "unclear"
+- Use intent="qa" ONLY when the user asks an informational question about a scheme (e.g. "PM-KISAN kya hai?", "documents kya lagte hain?", "kitna paisa milta hai?") and put the asked scheme in scheme_query if named.
 
 Return STRICT JSON:
 {
@@ -562,12 +609,112 @@ export async function processDialogueTurn({
 
   const emptyUI = { cards: null, profileCard: null, quickReplies: null, confirm: null };
 
-  const makeResponse = (messageKey, params = {}, uiOverrides = {}) => ({
-    messageKey,
-    params,
-    ui: { ...emptyUI, ...uiOverrides },
-    state
-  });
+  const getPendingPromptSpec = () => {
+    if (state.stage === 'confirm_risky' && state.riskyQueue?.[0]) {
+      const item = state.riskyQueue[0];
+      return {
+        key: `chat.confirmRisky.${item.key}`,
+        params: { key: item.key, value: item.value }
+      };
+    }
+    if (state.selectedScheme && state.activeField) {
+      return { key: `questions.${state.activeField}`, params: { field: state.activeField } };
+    }
+    if (state.stage === 'ask_known') return { key: 'chat.askSchemeName', params: {} };
+    if (state.stage === 'discovery') return { key: 'chat.askUserDetails', params: {} };
+    if (state.stage === 'choose_scheme') return { key: 'chat.selectCardPrompt', params: {} };
+    if (state.stage === 'read_back') return { key: 'chat.readBackAsk', params: { schemeName: state.selectedScheme?.name || '' } };
+    return { key: 'chat.initialPrompt', params: {} };
+  };
+
+  const makeResponse = (messageKey, params = {}, uiOverrides = {}, meta = {}) => {
+    const ui = { ...emptyUI, ...uiOverrides };
+    if (!meta.skipLastResponseSave) {
+      state.lastResponse = {
+        messageKey,
+        params,
+        ui: {
+          quickReplies: ui.quickReplies || null,
+          confirm: ui.confirm || null
+        }
+      };
+    }
+    return {
+      messageKey,
+      params,
+      ui,
+      meta,
+      state
+    };
+  };
+
+  const handleQaTurn = (schemeQuery) => {
+    const queryStr = schemeQuery || transcript;
+    const matchRes = resolveSchemeFromText(queryStr, schemes);
+    const schemeObj = matchRes.bestMatch || state.selectedScheme || null;
+    const pending = getPendingPromptSpec();
+
+    if (!schemeObj) {
+      return makeResponse(
+        'chat.qaNoScheme',
+        { nextPromptKey: pending.key, nextPromptParams: pending.params },
+        {},
+        {
+          intent: 'qa',
+          skipLastResponseSave: true,
+          mustInclude: ['CSC'],
+          facts: {
+            note: 'No specific scheme identified. Suggest asking about a specific scheme or visiting nearest CSC.'
+          },
+          pendingQuestionKey: pending.key
+        }
+      );
+    }
+
+    const factParts = [];
+    if (schemeObj.occupations?.length) factParts.push(`For ${schemeObj.occupations.slice(0, 3).join('/')}`);
+    if (schemeObj.minAge || schemeObj.maxAge) {
+      factParts.push(`Age ${schemeObj.minAge ?? 'any'}-${schemeObj.maxAge ?? 'any'}`);
+    }
+    if (schemeObj.maxIncome) factParts.push(`Max income Rs ${schemeObj.maxIncome}`);
+    if (schemeObj.gender) factParts.push(`Gender: ${schemeObj.gender}`);
+    if (schemeObj.states?.length) factParts.push(`States: ${schemeObj.states.join(', ')}`);
+    if (schemeObj.requiredDocs?.length) factParts.push(`Docs: ${schemeObj.requiredDocs.slice(0, 3).join(', ')}`);
+    const summary = factParts.length ? `${factParts.join('. ')}.` : `Portal: ${schemeObj.portalUrl}.`;
+
+    const facts = {
+      schemeId: schemeObj.id,
+      name: schemeObj.name,
+      minAge: schemeObj.minAge,
+      maxAge: schemeObj.maxAge,
+      maxIncome: schemeObj.maxIncome,
+      gender: schemeObj.gender,
+      occupations: schemeObj.occupations,
+      states: schemeObj.states,
+      requiredDocs: schemeObj.requiredDocs,
+      portalUrl: schemeObj.portalUrl,
+      benefitAmountsOrDeadlinesStored: false,
+      fallbackIfMissing: 'If asked about payout amounts, dates, or deadlines not listed here, state they are not in this record and suggest official portal or nearest CSC.'
+    };
+
+    return makeResponse(
+      'chat.qaSchemeInfo',
+      {
+        schemeName: schemeObj.name,
+        summary,
+        nextPromptKey: pending.key,
+        nextPromptParams: pending.params
+      },
+      {},
+      {
+        intent: 'qa',
+        skipLastResponseSave: true,
+        mustInclude: [schemeObj.name.split(' ')[0]],
+        facts,
+        pendingQuestionKey: pending.key
+      }
+    );
+  };
 
   const advanceAfterUpdates = async () => {
     // 1. Check risky confirmation queue first
@@ -640,7 +787,54 @@ export async function processDialogueTurn({
   // Empty/quiet input
   if (cmd.type === 'empty') {
     state.failCount += 1;
-    return makeResponse('chat.quietError', { failCount: state.failCount });
+    return makeResponse('chat.quietError', { failCount: state.failCount }, {}, { skipLastResponseSave: true });
+  }
+
+  // Meta-intents: repeat, pause, greeting, thanks
+  if (cmd.type === 'repeat') {
+    const prev = state.lastResponse;
+    if (prev?.messageKey) {
+      return makeResponse(prev.messageKey, prev.params || {}, prev.ui || {}, {
+        intent: 'repeat',
+        skipLastResponseSave: true
+      });
+    }
+    const pending = getPendingPromptSpec();
+    return makeResponse(pending.key, pending.params, {}, { intent: 'repeat', skipLastResponseSave: true });
+  }
+
+  if (cmd.type === 'pause') {
+    return makeResponse('chat.metaPaused', {}, {}, {
+      intent: 'pause',
+      pauseVoice: true,
+      requireSingleQuestion: false,
+      skipLastResponseSave: true
+    });
+  }
+
+  if (cmd.type === 'greeting_meta') {
+    const pending = getPendingPromptSpec();
+    return makeResponse(
+      'chat.metaGreeting',
+      { nextPromptKey: pending.key, nextPromptParams: pending.params },
+      {},
+      { intent: 'greeting_meta', pendingQuestionKey: pending.key, skipLastResponseSave: true }
+    );
+  }
+
+  if (cmd.type === 'thanks_meta') {
+    const pending = getPendingPromptSpec();
+    return makeResponse(
+      'chat.metaThanks',
+      { nextPromptKey: pending.key, nextPromptParams: pending.params },
+      {},
+      { intent: 'thanks_meta', pendingQuestionKey: pending.key, skipLastResponseSave: true }
+    );
+  }
+
+  // Grounded Q&A mid-form shortcut (keeps stage & activeField intact)
+  if (cmd.type === 'qa_hint') {
+    return handleQaTurn(null);
   }
 
   // "Draft banao" works at any stage
@@ -749,6 +943,10 @@ export async function processDialogueTurn({
   }
 
   state.failCount = 0;
+
+  if (parsed.intent === 'qa') {
+    return handleQaTurn(parsed.scheme_query);
+  }
 
   if (parsed.intent === 'create_draft') {
     if (!state.selectedScheme) {
