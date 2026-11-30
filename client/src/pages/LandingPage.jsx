@@ -120,9 +120,9 @@ function Interactive3DCard({ ariaLabel, children, fallback, className = '' }) {
           triggerPulse();
         }
       }}
-      className={`group relative rounded-[28px] bg-panel/85 border border-border hover:border-ink/40 transition-colors cursor-pointer select-none overflow-hidden min-h-[340px] lg:min-h-[420px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className}`}
+      className={`group relative bg-transparent border-0 cursor-pointer select-none min-h-[340px] lg:min-h-[420px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 rounded-[28px] ${className}`}
     >
-      <div className="absolute inset-3">
+      <div className="absolute inset-0">
         {children ? children(interactionRef) : fallback}
       </div>
     </div>
@@ -460,7 +460,7 @@ export default function LandingPage({
               aria-label={s.landing.ctaBtn || 'Launch voice chat assistant'}
               className="group mt-7 relative flex items-center justify-center focus:outline-none"
             >
-              <div className="w-40 h-40 sm:w-44 sm:h-44 rounded-full bg-panel/95 border border-border shadow-card group-hover:border-ink/50 transition-all relative flex items-center justify-center overflow-hidden">
+              <div className="w-44 h-44 sm:w-48 sm:h-48 relative flex items-center justify-center">
                 {is3DCapable ? (
                   <Suspense fallback={<Orb variant="hero" />}>
                     <HeroMicOrbView
