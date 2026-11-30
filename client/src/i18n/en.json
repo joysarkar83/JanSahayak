@@ -132,6 +132,7 @@
     "metaPaused": "Theek hai, main ruk gaya hoon. Jab taiyaar hon to mic dabayein ya likhein.",
     "metaGreeting": "Namaste! Main Sahayak hoon, aapki yojana form bharne mein madad karne ke liye. {nextPrompt}",
     "metaThanks": "Aapka swagat hai! Aage badhne ke liye kripya apna agla jawab batayein. {nextPrompt}",
+    "generalConversation": "I am here to chat and help anytime! {nextPrompt}",
     "confirmRisky": {
       "name": "Is your full name {value}?",
       "annual_income": "Is your annual income {value} rupees?",

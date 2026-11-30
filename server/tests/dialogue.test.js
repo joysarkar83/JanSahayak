@@ -659,3 +659,42 @@ test('20. Rejecting/correcting pre-filled info updates both draftFields and User
   assert.equal(normalizeFieldToEnglish('house_type', 'कच्चा'), 'kutcha');
   assert.equal(normalizeFieldToEnglish('occupation', 'किसान'), 'farmer');
 });
+
+test('21. Friendly casual conversation keeps form state and steers back to active goal', async () => {
+  const pmKisan = SCHEMES_SEED.find((s) => s.id === 'pm-kisan');
+  const state = {
+    ...createInitialDialogueState({ name: 'Ramesh' }),
+    stage: 'slot_filling',
+    selectedSchemeId: 'pm-kisan',
+    selectedScheme: pmKisan,
+    draftFields: { name: 'Ramesh' },
+    activeField: 'age'
+  };
+
+  // Deterministic friendly phrase mid-form
+  const res1 = await processDialogueTurn({
+    transcript: 'Hi Sahayak, how are you today?',
+    state,
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+  assert.equal(res1.messageKey, 'chat.generalConversation');
+  assert.equal(res1.state.stage, 'slot_filling');
+  assert.equal(res1.state.activeField, 'age');
+  assert.equal(res1.state.failCount, 0);
+  assert.equal(res1.params.nextPromptKey, 'questions.age');
+
+  // LLM-detected general conversation intent
+  const parseTranscript = makeStubParser([
+    ['weather', fullRes({}, 'conversation', null, 0.9)]
+  ]);
+  const res2 = await processDialogueTurn({
+    transcript: 'Nice weather outside',
+    state,
+    schemes: SCHEMES_SEED,
+    parseTranscript
+  });
+  assert.equal(res2.messageKey, 'chat.generalConversation');
+  assert.equal(res2.meta.intent, 'conversation');
+  assert.equal(res2.state.activeField, 'age');
+});

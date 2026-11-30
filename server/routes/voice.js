@@ -119,7 +119,7 @@ async function transcribeWithGemini(cleanBase64, lang) {
                 }
               },
               {
-                text: `Transcribe this Indian citizen speech accurately verbatim in ${langHint}. Keep numbers, names, and government scheme names (like PM-KISAN, PMAY-G, Ayushman Bharat) clear. If audio is silent or unintelligible, return empty transcript. Return STRICT JSON only: {"transcript": "..."}.`
+                text: `Transcribe ONLY actual spoken human speech from this audio verbatim in ${langHint}. Keep numbers, names, and government scheme names clear. If audio is silent, noise-only, or has no clear words, return empty string "". Never ask questions or answer the speaker. Return STRICT JSON only: {"transcript": "..."}.`
               }
             ]
           }

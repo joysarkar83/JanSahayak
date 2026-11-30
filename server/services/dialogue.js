@@ -204,6 +204,11 @@ const THANKS_META_PATTERNS = [
   /^(धन्यवाद|शुक्रिया)$/
 ];
 
+const CONVERSATION_PATTERNS = [
+  /\b(how are you|who are you|what can you do|how's it going|good morning|good afternoon|good evening|kaise ho|kya haal|aap kaun|tum kaun|kaun ho|madad chahiye|help me|talk to me)\b/i,
+  /(कैसे हो|कैसे हैं|क्या हाल|आप कौन|तुम कौन|क्या कर सकते)/
+];
+
 const QA_PATTERNS = [
   /\b(kya hai|kya hota|what is|documents?|dastavez|kagaz|kagaj|eligibility|patrata|age limit|max income|portal|website|kitna|kitni|benefit|deadline|last date)\b/i,
   /(क्या है|क्या होता|दस्तावेज़|कागज़|पात्रता|कितना|कितनी|पोर्टल|वेबसाइट|अंतिम तिथि)/
@@ -264,6 +269,10 @@ export function matchDeterministicCommand(transcript) {
 
   if (THANKS_META_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
     return { type: 'thanks_meta' };
+  }
+
+  if (CONVERSATION_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
+    return { type: 'conversation_hint' };
   }
 
   if (SKIP_PATTERNS.some((rx) => rx.test(raw) || rx.test(clean))) {
@@ -588,8 +597,9 @@ Available schemes:
 ${schemeNames}
 
 Valid intent values:
-"know_scheme", "dont_know_scheme", "select_scheme", "provide_info", "correction", "pick_option", "confirm_yes", "confirm_no", "skip_field", "create_draft", "qa", "unclear"
+"know_scheme", "dont_know_scheme", "select_scheme", "provide_info", "correction", "pick_option", "confirm_yes", "confirm_no", "skip_field", "create_draft", "qa", "conversation", "unclear"
 - Use intent="qa" ONLY when the user asks an informational question about a scheme (e.g. "PM-KISAN kya hai?", "documents kya lagte hain?", "kitna paisa milta hai?") and put the asked scheme in scheme_query if named.
+- Use intent="conversation" (with confidence >= 0.85) whenever the user makes friendly small talk, greets warmly ("Hi, how are you?", "Namaste kaise ho?"), asks general/casual questions unrelated to form fields, or just wants to chat before/during form filling. ONLY use intent="unclear" for garbled noise or unintelligible syllables.
 
 Return STRICT JSON:
 {
@@ -805,6 +815,31 @@ export async function processDialogueTurn({
     );
   };
 
+  const handleConversationTurn = () => {
+    const pending = getPendingPromptSpec();
+    return makeResponse(
+      'chat.generalConversation',
+      {
+        nextPromptKey: pending.key,
+        nextPromptParams: pending.params
+      },
+      {},
+      {
+        intent: 'conversation',
+        skipLastResponseSave: true,
+        pendingQuestionKey: pending.key,
+        facts: {
+          assistantName: 'Sahayak',
+          mainGoal: 'Help Indian citizens discover eligibility and fill Indian government scheme forms',
+          currentStage: state.stage,
+          selectedScheme: state.selectedScheme?.name || null,
+          pendingField: state.activeField || null,
+          availableSchemes: schemes.map((s) => s.name)
+        }
+      }
+    );
+  };
+
   const advanceAfterUpdates = async () => {
     // 1. Check risky confirmation queue first
     if (state.riskyQueue.length > 0) {
@@ -957,6 +992,11 @@ export async function processDialogueTurn({
     );
   }
 
+  if (cmd.type === 'conversation_hint') {
+    state.failCount = 0;
+    return handleConversationTurn();
+  }
+
   // Grounded Q&A mid-form shortcut (keeps stage & activeField intact)
   if (cmd.type === 'qa_hint') {
     return handleQaTurn(null);
@@ -1095,6 +1135,10 @@ export async function processDialogueTurn({
 
   if (parsed.intent === 'qa') {
     return handleQaTurn(parsed.scheme_query);
+  }
+
+  if (parsed.intent === 'conversation') {
+    return handleConversationTurn();
   }
 
   if (parsed.intent === 'create_draft') {

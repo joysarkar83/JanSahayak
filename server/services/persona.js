@@ -3,7 +3,8 @@ import { cleanTextForSpeech } from '../routes/tts.js';
 import { callLLMJson } from './llm.js';
 
 const MAX_REPLY_LENGTH = 240;
-const PERSONA_TIMEOUT_MS = 2500;
+const CONVERSATION_MAX_LENGTH = 340;
+const PERSONA_TIMEOUT_MS = 5000;
 
 function countQuestionMarks(str) {
   const matches = String(str || '').match(/[?؟]/g);
@@ -35,6 +36,7 @@ export function validateComposedReply(
   {
     mustInclude = [],
     maxLength = MAX_REPLY_LENGTH,
+    maxSentences = 3,
     requireSingleQuestion = true,
     language = 'hinglish'
   } = {}
@@ -63,8 +65,8 @@ export function validateComposedReply(
     return { valid: false, reason: `Expected exactly 1 question mark in display, got ${qCount}` };
   }
 
-  if (countSentences(display) > 3) {
-    return { valid: false, reason: 'Reply exceeds maximum 2 sentences + 1 question' };
+  if (countSentences(display) > maxSentences) {
+    return { valid: false, reason: `Reply exceeds maximum ${maxSentences} sentences` };
   }
 
   for (const val of mustInclude) {
@@ -129,17 +131,22 @@ export async function composeReply({
       ? 'Write "speech" in Devanagari script with common English nouns kept in Latin (example: "आपका income certificate तैयार है, क्या आपका bank account सही है?").'
       : `Write "speech" in ${langCfg.englishName}'s native script (${langCfg.script}).`;
 
-  const systemPrompt = `You are Sahayak, a warm, respectful Indian government scheme assistant.
+  const isConversational = directive.intent === 'conversation' || directive.intent === 'greeting_meta' || directive.intent === 'thanks_meta' || directive.intent === 'qa';
+  const effectiveMaxLength = isConversational ? CONVERSATION_MAX_LENGTH : MAX_REPLY_LENGTH;
+
+  const systemPrompt = `You are Sahayak, a warm, friendly, respectful Indian citizen assistant for JanSahayak.
+Your main mission is to help citizens discover and fill Indian government scheme forms, WHILE also being a genuinely polite, helpful general-purpose conversational companion when the user chats casually, asks general questions, or shares friendly remarks.
 Speak in polite, respectful ${langCfg.englishName} (${langCfg.script} script for speech). Use respectful address ("आप" in Hindi/Hinglish/Chhattisgarhi, polite honorifics in regional languages).
 
 HARD RULES:
-1. Keep BOTH "display" and "speech" concise: under 240 characters each.
+1. Keep BOTH "display" and "speech" concise: under ${effectiveMaxLength} characters each.
 2. Write at most 2 short sentences + ${requireSingleQuestion ? 'EXACTLY 1 question ending with ?' : 'optional question'}.
-3. Briefly acknowledge what the user just said when helpful, then deliver the directive.
-4. Include EVERY item from directive.mustInclude verbatim in "display".
-5. Include ONLY facts explicitly present in directive.facts. NEVER invent eligibility rules, rupee benefit amounts, dates, or deadlines not in directive.facts. If asked for details missing from directive.facts, state clearly they are not available here and suggest checking the official portal or visiting the nearest CSC.
-6. ${speechRule}
-7. In "speech", NEVER include emojis, markdown (* _ \` #), URLs (http/www), or bullet symbols.
+3. If directive.intent is "conversation" (casual chat, greeting, general question, or friendly remark), genuinely and warmly respond to what the user said first, and then smoothly bridge back in your single closing question toward directive.pendingQuestion / your main goal of helping them with government schemes. Never reply "What am I supposed to speak?" or sound confused by normal conversation.
+4. For form steps, briefly acknowledge what the user just said, then ask directive.pendingQuestion cleanly.
+5. Include EVERY item from directive.mustInclude verbatim in "display".
+6. Never invent government scheme eligibility rules, rupee benefit amounts, dates, or deadlines not explicitly in directive.facts (if asked about missing scheme payout/deadline details, suggest the official portal or nearest CSC).
+7. ${speechRule}
+8. In "speech", NEVER include emojis, markdown (* _ \` #), URLs (http/www), or bullet symbols.
 
 Return STRICT JSON only:
 {"display": "...", "speech": "..."}`;
@@ -175,7 +182,8 @@ Return STRICT JSON only:
 
     const check = validateComposedReply(candidate, {
       mustInclude,
-      maxLength: MAX_REPLY_LENGTH,
+      maxLength: effectiveMaxLength,
+      maxSentences: isConversational ? 4 : 3,
       requireSingleQuestion,
       language: normLang
     });
