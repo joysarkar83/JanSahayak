@@ -120,9 +120,9 @@ function Interactive3DCard({ ariaLabel, children, fallback, className = '' }) {
           triggerPulse();
         }
       }}
-      className={`group rounded-[28px] bg-panel/85 border border-border hover:border-ink/40 transition-colors p-3 flex items-center justify-center cursor-pointer select-none overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className}`}
+      className={`group relative rounded-[28px] bg-panel/85 border border-border hover:border-ink/40 transition-colors cursor-pointer select-none overflow-hidden min-h-[340px] lg:min-h-[420px] focus:outline-none focus-visible:ring-2 focus-visible:ring-ink/40 ${className}`}
     >
-      <div className="w-full h-full min-h-[290px] sm:min-h-[340px] relative">
+      <div className="absolute inset-3">
         {children ? children(interactionRef) : fallback}
       </div>
     </div>
@@ -274,9 +274,9 @@ export default function LandingPage({
         </Suspense>
       )}
 
-      {/* WIREFRAME TOP BAR: [Logo/Name pill] + [Navigation | Theme Switch | Languages pill] + [Profile circle/pill] */}
-      <header className="sticky top-0 z-40 pt-3 px-4 sm:px-6 pointer-events-none">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2.5 sm:gap-4 pointer-events-auto">
+      {/* WIREFRAME TOP BAR: Full-width [Logo/Name pill] + [Navigation | Theme Switch | Languages pill] + [Profile circle/pill] */}
+      <header className="sticky top-0 z-40 pt-3 pb-2 px-3 sm:px-6 bg-gradient-to-b from-bg via-bg/80 to-transparent pointer-events-none">
+        <div className="w-full flex items-center justify-between gap-2.5 sm:gap-4 pointer-events-auto">
           {/* Left Pill: Logo / Name */}
           <Link
             to="/"
@@ -291,7 +291,7 @@ export default function LandingPage({
           </Link>
 
           {/* Center Wide Pill: Navigation Links + Sun/Moon Switch + Languages Dropdown */}
-          <div className="flex-1 max-w-2xl min-h-[48px] px-3 sm:px-5 rounded-full bg-surface/95 backdrop-blur-md border border-border shadow-card flex items-center justify-between gap-2">
+          <div className="flex-1 max-w-3xl min-h-[48px] px-3 sm:px-5 rounded-full bg-surface/95 backdrop-blur-md border border-border shadow-card flex items-center justify-between gap-2">
             <nav className="hidden md:flex items-center gap-5 text-sm font-medium text-muted">
               <a href="#how-it-works" className="hover:text-ink transition-colors">
                 {s.nav.howItWorks}
@@ -396,11 +396,11 @@ export default function LandingPage({
         </div>
       </header>
 
-      {/* MAIN WIREFRAME FRAME: Outer Rounded Surface with Dynamic Moving Background */}
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-4 pb-10 space-y-6">
+      {/* MAIN WIREFRAME FRAME: Full-Width Outer Rounded Surface with Dynamic Moving Background */}
+      <div className="w-full px-3 sm:px-6 pt-2 pb-8 space-y-6">
         <main
           ref={scrollRegionRef}
-          className="relative rounded-[32px] bg-surface border border-border shadow-card overflow-hidden px-5 sm:px-10 lg:px-12 pt-10 sm:pt-14 pb-12 space-y-14 sm:space-y-16"
+          className="relative rounded-[32px] bg-surface border border-border shadow-card overflow-hidden px-5 sm:px-10 lg:px-14 pt-10 sm:pt-14 pb-12 space-y-14 sm:space-y-16"
         >
           {/* Dynamic Moving Background inside the Dashboard Frame */}
           <DynamicBackground isDark={isDark} />
@@ -625,7 +625,7 @@ export default function LandingPage({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[280px] overflow-y-auto pe-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 {filteredSchemes.map((sc) => (
                   <div
                     key={sc.id}
@@ -741,7 +741,7 @@ export default function LandingPage({
                 </p>
               </div>
 
-              <div className="max-h-[260px] overflow-y-auto rounded-[20px]">
+              <div className="rounded-[20px]">
                 <LanguagePicker value={lang} onChange={(next) => onLanguageChange?.(next)} uiLang={lang} />
               </div>
             </div>

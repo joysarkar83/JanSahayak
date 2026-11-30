@@ -94,16 +94,31 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
         />
       </div>
 
-      <div className={compact ? 'max-h-80 overflow-y-auto' : 'max-h-96 overflow-y-auto'}>
+      <div
+        className={
+          compact
+            ? 'max-h-80 overflow-y-auto'
+            : 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5 p-3'
+        }
+      >
         {groups.length === 0 && (
-          <p className="p-4 text-sm text-muted text-center">{pk.noResults || 'No languages found'}</p>
+          <p className={`p-4 text-sm text-muted text-center ${compact ? '' : 'col-span-full'}`}>
+            {pk.noResults || 'No languages found'}
+          </p>
         )}
         {groups.map(({ script, langs: groupLangs }) => (
-          <div key={script} className="p-3 border-b border-border last:border-0">
+          <div
+            key={script}
+            className={
+              compact
+                ? 'p-3 border-b border-border last:border-0'
+                : 'p-2.5 rounded-[16px] border border-border/80 bg-bg/35'
+            }
+          >
             <p className="text-[11px] font-semibold text-muted uppercase tracking-wider mb-2 ps-1 text-start">
               {script}
             </p>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            <div className={compact ? 'grid grid-cols-2 sm:grid-cols-3 gap-2' : 'grid grid-cols-1 gap-1.5'}>
               {groupLangs.map((lang) => {
                 const isActive = lang.code === normalizedValue;
                 const glyph = SCRIPT_GLYPH[lang.script] || lang.nativeName.charAt(0);
@@ -113,14 +128,14 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
                     type="button"
                     onClick={() => handleSelect(lang.code)}
                     dir={lang.dir}
-                    className={`min-h-[56px] flex items-center gap-2.5 px-3 py-2 rounded-[14px] border text-start transition-colors ${
+                    className={`min-h-[48px] flex items-center gap-2.5 px-2.5 py-1.5 rounded-[12px] border text-start transition-colors ${
                       isActive
                         ? 'border-ink bg-ink text-bg'
-                        : 'border-border bg-bg/40 text-ink hover:border-ink/40 hover:bg-bg'
+                        : 'border-border bg-surface/70 text-ink hover:border-ink/40 hover:bg-bg'
                     }`}
                   >
                     <span
-                      className={`w-8 h-8 rounded-[10px] flex items-center justify-center text-base font-bold shrink-0 ${
+                      className={`w-7 h-7 rounded-[9px] flex items-center justify-center text-sm font-bold shrink-0 ${
                         isActive ? 'bg-bg/15 text-bg' : 'bg-surface border border-border text-ink'
                       }`}
                       aria-hidden="true"
@@ -128,10 +143,10 @@ export default function LanguagePicker({ value, onChange, uiLang = 'en', compact
                       {glyph}
                     </span>
                     <span className="min-w-0 flex flex-col">
-                      <span className="text-sm font-semibold leading-tight truncate">
+                      <span className="text-xs sm:text-sm font-semibold leading-tight truncate">
                         {lang.nativeName}
                       </span>
-                      <span className={`text-[11px] truncate ${isActive ? 'text-bg/75' : 'text-muted'}`}>
+                      <span className={`text-[10px] truncate ${isActive ? 'text-bg/75' : 'text-muted'}`}>
                         {lang.englishName}
                       </span>
                     </span>

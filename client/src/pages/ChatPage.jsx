@@ -335,7 +335,7 @@ export default function ChatPage({
         onLogout={onLogout}
       />
 
-      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-5 pt-4 pb-0 min-h-0">
+      <div className="flex-1 w-full px-3 sm:px-6 flex flex-col lg:flex-row gap-5 pt-4 pb-0 min-h-0">
         {/* Desktop Left Panel: Past Conversations & Drafts */}
         <aside className="hidden xl:block w-64 shrink-0 pb-6 overflow-y-auto">
           <ConversationListPanel

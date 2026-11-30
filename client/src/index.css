@@ -62,6 +62,39 @@
   :is(html[lang="en"], html[lang="hinglish"]) h3 {
     font-family: 'Doto', 'DotGothic16', 'Inter', sans-serif;
   }
+
+  /* Theme-matched minimal scrollbars (Ivory & Obsidian) */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--c-border)) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  *::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background-color: rgb(var(--c-border));
+    border-radius: 999px;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background-color: rgb(var(--c-muted));
+  }
+}
+
+.scrollbar-none {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
 }
 
 /* Sculptural Obsidian & Ivory Orb styling */
