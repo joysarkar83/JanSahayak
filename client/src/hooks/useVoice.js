@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { getLanguageConfig } from '../i18n/languages.js';
 import { apiRequest } from '../utils/api.js';
 
 const TOKEN_REFRESH_MS = 8 * 60 * 1000; // Refresh before 10-minute expiry
@@ -48,13 +49,19 @@ function getSpeechRecognitionCtor() {
   return window.SpeechRecognition || window.webkitSpeechRecognition || null;
 }
 
-export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTranscript }) {
+export function useVoice({
+  language = 'hinglish',
+  onTranscriptReady,
+  onQuietTranscript,
+  onInterruptSpeech
+}) {
   // Explicit voice states: 'idle' | 'listening' | 'processing' | 'speaking'
   const [voiceState, setVoiceState] = useState('idle');
   const [handsFree, setHandsFree] = useState(false);
   const [liveTranscript, setLiveTranscript] = useState('');
   const [manualEditMode, setManualEditMode] = useState(false);
   const [waveform, setWaveform] = useState(() => new Array(24).fill(4));
+  const [rmsLevel, setRmsLevel] = useState(0);
   const [usingBackupVoice, setUsingBackupVoice] = useState(false);
   const [voiceError, setVoiceError] = useState('');
 
@@ -103,8 +110,10 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
   // Callback refs to break circular dependencies safely
   const onTranscriptReadyRef = useRef(onTranscriptReady);
   const onQuietTranscriptRef = useRef(onQuietTranscript);
+  const onInterruptSpeechRef = useRef(onInterruptSpeech);
   onTranscriptReadyRef.current = onTranscriptReady;
   onQuietTranscriptRef.current = onQuietTranscript;
+  onInterruptSpeechRef.current = onInterruptSpeech;
 
   useEffect(() => {
     languageRef.current = language;
@@ -178,7 +187,8 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
     srTextRef.current = '';
 
     const sr = new Ctor();
-    sr.lang = languageRef.current === 'en' ? 'en-IN' : 'hi-IN';
+    const langCfg = getLanguageConfig(languageRef.current);
+    sr.lang = langCfg?.ttsCode || 'hi-IN';
     sr.interimResults = true;
     sr.continuous = true;
 
@@ -303,10 +313,12 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
 
       ws.onopen = () => {
         clearTimeout(openTimeout);
+        const rawCode = languageRef.current === 'hinglish' || languageRef.current === 'hne' ? 'hi' : languageRef.current;
+        const wisprLangs = Array.from(new Set([rawCode || 'hi', 'hi', 'en']));
         ws.send(
           JSON.stringify({
             type: 'start',
-            languages: languageRef.current === 'en' ? ['en', 'hi'] : ['hi', 'en'],
+            languages: wisprLangs,
             context: { app: { type: 'other' } }
           })
         );
@@ -418,6 +430,7 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
 
       if (data.type === 'level') {
         const rms = data.rms;
+        setRmsLevel(Math.min(1, rms * 6));
         if (rms > maxRmsRef.current) maxRmsRef.current = rms;
 
         const now = Date.now();
@@ -466,6 +479,7 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
           prev.map((_, idx) => 8 + Math.round(Math.abs(Math.sin(Date.now() / 160 + idx * 0.5)) * 18))
         );
       } else {
+        setRmsLevel(0);
         setWaveform(new Array(24).fill(4));
       }
       rafRef.current = requestAnimationFrame(drawWaveform);
@@ -615,6 +629,10 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
   }, [commitCurrentUtterance, ensureAudioPipeline, openWisprUtteranceSocket, updateVoiceState]);
 
   const startListening = useCallback(async () => {
+    if (voiceStateRef.current === 'speaking') {
+      onInterruptSpeechRef.current?.();
+    }
+    pausedForTtsRef.current = false;
     setManualEditMode(false);
     manualEditRef.current = false;
     updateHandsFree(true);
@@ -685,64 +703,31 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
     await onTranscriptReadyRef.current?.(textToSend);
   }, [commitCurrentUtterance, updateVoiceState]);
 
-  const speak = useCallback(
-    (text, overrideLang) => {
-      return new Promise((resolve) => {
-        if (!text || typeof window === 'undefined' || !window.speechSynthesis) {
-          resolve();
-          return;
-        }
+  const pauseForSpeech = useCallback(() => {
+    pausedForTtsRef.current = true;
+    setRmsLevel(0);
+    if (workletRef.current) {
+      workletRef.current.port.postMessage({ type: 'pause', paused: true });
+    }
+    stopSpeechRecognition();
+    if (vadTimerRef.current) {
+      clearInterval(vadTimerRef.current);
+      vadTimerRef.current = null;
+    }
+    updateVoiceState('speaking');
+  }, [stopSpeechRecognition, updateVoiceState]);
 
-        // Pause audio sending while TTS speaks (never tear down MediaStream/AudioContext)
-        pausedForTtsRef.current = true;
-        if (workletRef.current) {
-          workletRef.current.port.postMessage({ type: 'pause', paused: true });
-        }
-        stopSpeechRecognition();
-        if (vadTimerRef.current) {
-          clearInterval(vadTimerRef.current);
-          vadTimerRef.current = null;
-        }
-
-        updateVoiceState('speaking');
-        window.speechSynthesis.cancel();
-
-        const utterance = new SpeechSynthesisUtterance(text);
-        const targetLang = (overrideLang || languageRef.current) === 'en' ? 'en-IN' : 'hi-IN';
-        utterance.lang = targetLang;
-        utterance.rate = 0.96;
-
-        const voices = window.speechSynthesis.getVoices();
-        const matchedVoice =
-          voices.find((v) => v.lang.toLowerCase() === targetLang.toLowerCase()) ||
-          voices.find((v) => v.lang.toLowerCase().startsWith(targetLang.slice(0, 2)));
-        if (matchedVoice) {
-          utterance.voice = matchedVoice;
-        }
-
-        let finished = false;
-        const finishSpeak = () => {
-          if (finished) return;
-          finished = true;
-          // Short echo-tail guard before resuming audio
-          setTimeout(() => {
-            pausedForTtsRef.current = false;
-            if (handsFreeRef.current && !manualEditRef.current) {
-              startUtteranceListening();
-            } else {
-              updateVoiceState('idle');
-            }
-            resolve();
-          }, 180);
-        };
-
-        utterance.onend = finishSpeak;
-        utterance.onerror = finishSpeak;
-        window.speechSynthesis.speak(utterance);
-      });
-    },
-    [startUtteranceListening, stopSpeechRecognition, updateVoiceState]
-  );
+  const resumeAfterSpeech = useCallback(() => {
+    // Short echo-tail guard before resuming audio
+    setTimeout(() => {
+      pausedForTtsRef.current = false;
+      if (handsFreeRef.current && !manualEditRef.current && voiceStateRef.current !== 'listening') {
+        startUtteranceListening();
+      } else if (voiceStateRef.current === 'speaking') {
+        updateVoiceState('idle');
+      }
+    }, 180);
+  }, [startUtteranceListening, updateVoiceState]);
 
   // Tear down persistent audio only on unmount
   useEffect(() => {
@@ -790,11 +775,13 @@ export function useVoice({ language = 'hinglish', onTranscriptReady, onQuietTran
     },
     pauseAutoSendForInput,
     waveform,
+    rmsLevel,
     usingBackupVoice,
     voiceError,
     startListening,
     stopListening,
     submitManualOrCurrent,
-    speak
+    pauseForSpeech,
+    resumeAfterSpeech
   };
 }

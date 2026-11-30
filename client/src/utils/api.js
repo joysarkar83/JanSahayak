@@ -81,3 +81,24 @@ export async function apiRequest(path, options = {}, { retryOnce = false } = {})
     throw err;
   }
 }
+
+export async function fetchTtsAudio(text, lang, signal) {
+  const token = getAuthToken();
+  const headers = { 'Content-Type': 'application/json' };
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const res = await fetch(`${API_BASE}/api/tts`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ text, lang }),
+    signal
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    const err = new Error(data.error || `TTS failed (${res.status})`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.arrayBuffer();
+}

@@ -3,13 +3,15 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, ArrowUpRight, Check, Copy, Volume2 } from 'lucide-react';
 import ChatTopBar from '../components/ChatTopBar.jsx';
 import { Button, Card, Chip, DotNumber } from '../components/ui/index.js';
+import { useSpeech } from '../hooks/useSpeech.js';
 import { getFieldLabel, getStrings } from '../i18n/index.js';
 import { apiRequest, getDraftLocal } from '../utils/api.js';
 
 export default function HelperPage({ user, onLogout }) {
   const { draftId } = useParams();
-  const language = user?.language || 'hinglish';
+  const language = user?.language === 'other' ? 'hne' : user?.language || 'hinglish';
   const s = getStrings(language);
+  const speech = useSpeech({ language });
 
   const [draft, setDraft] = useState(null);
   const [scheme, setScheme] = useState(null);
@@ -59,14 +61,10 @@ export default function HelperPage({ user, onLogout }) {
   }
 
   function handleReadAloud(key, val) {
-    if (!window.speechSynthesis) return;
-    window.speechSynthesis.cancel();
     const label = getFieldLabel(language, key);
     const spokenVal =
       val !== null && val !== undefined && val !== '' ? String(val) : s.helper.emptyValue;
-    const utt = new SpeechSynthesisUtterance(`${label}: ${spokenVal}`);
-    utt.lang = language === 'en' ? 'en-IN' : 'hi-IN';
-    window.speechSynthesis.speak(utt);
+    speech.speak(`${label}: ${spokenVal}`, language);
   }
 
   return (
@@ -81,7 +79,7 @@ export default function HelperPage({ user, onLogout }) {
             <p className="text-lg text-danger font-medium">{s.helper.notFound}</p>
             <Link to="/chat">
               <Button variant="primary">
-                <ArrowLeft className="w-4 h-4" />
+                <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
                 {s.helper.backToChat}
               </Button>
             </Link>
@@ -103,7 +101,7 @@ export default function HelperPage({ user, onLogout }) {
                 </a>
                 <Link to="/chat">
                   <Button variant="secondary">
-                    <ArrowLeft className="w-4 h-4" />
+                    <ArrowLeft className="w-4 h-4 rtl:rotate-180" />
                     {s.helper.backToChat}
                   </Button>
                 </Link>

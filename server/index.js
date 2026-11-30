@@ -7,6 +7,7 @@ import voiceRoutes from './routes/voice.js';
 import chatRoutes from './routes/chat.js';
 import schemeRoutes from './routes/schemes.js';
 import draftRoutes from './routes/drafts.js';
+import ttsRoutes from './routes/tts.js';
 import { seedSchemes } from './seed/schemes.js';
 
 dotenv.config({ path: '../.env' });
@@ -28,6 +29,7 @@ app.use('/api/voice', voiceRoutes);
 app.use('/api/chat', chatRoutes);
 app.use('/api/schemes', schemeRoutes);
 app.use('/api/drafts', draftRoutes);
+app.use('/api/tts', ttsRoutes);
 
 async function start() {
   try {
