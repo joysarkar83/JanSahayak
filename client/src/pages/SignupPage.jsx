@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import LanguagePicker from '../components/LanguagePicker.jsx';
 import { Button, Card, Input } from '../components/ui/index.js';
 import { useLanguageRuntime } from '../i18n/index.js';
-import { apiRequest, setAuthToken, setSavedUser } from '../utils/api.js';
+import { apiRequest, setAuthToken, setGlobalLanguage, setSavedUser } from '../utils/api.js';
 
-export default function SignupPage({ onAuthSuccess }) {
+export default function SignupPage({ language = 'hinglish', onLanguageChange, onAuthSuccess }) {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const nextPath = searchParams.get('next') || '/chat';
+
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
-  const [language, setLanguage] = useState('hinglish');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -27,8 +29,9 @@ export default function SignupPage({ onAuthSuccess }) {
       });
       setAuthToken(data.token);
       setSavedUser(data.user);
+      setGlobalLanguage(language);
       onAuthSuccess(data.user);
-      navigate('/chat');
+      navigate(nextPath);
     } catch (err) {
       setError(err.message);
     } finally {
@@ -90,7 +93,11 @@ export default function SignupPage({ onAuthSuccess }) {
 
           <div>
             <label className="block text-sm font-medium text-ink mb-1.5 text-start">{s.auth.language}</label>
-            <LanguagePicker value={language} onChange={setLanguage} uiLang={language} />
+            <LanguagePicker
+              value={language}
+              onChange={(next) => onLanguageChange?.(next)}
+              uiLang={language}
+            />
           </div>
 
           <Button type="submit" variant="primary" disabled={loading} className="w-full">
@@ -99,7 +106,10 @@ export default function SignupPage({ onAuthSuccess }) {
         </form>
 
         <div className="mt-6 text-center">
-          <Link to="/login" className="text-sm font-medium text-ink underline underline-offset-4">
+          <Link
+            to={nextPath !== '/chat' ? `/login?next=${encodeURIComponent(nextPath)}` : '/login'}
+            className="text-sm font-medium text-ink underline underline-offset-4"
+          >
             {s.auth.toLogin}
           </Link>
         </div>

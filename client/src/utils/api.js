@@ -12,6 +12,21 @@ export function setAuthToken(token) {
   }
 }
 
+export function getGlobalLanguage(user = null) {
+  const fromLocal = localStorage.getItem('js_lang');
+  const raw = user?.language || fromLocal || 'hinglish';
+  return raw === 'other' ? 'hne' : raw;
+}
+
+export function setGlobalLanguage(lang) {
+  const normalized = lang === 'other' ? 'hne' : lang || 'hinglish';
+  localStorage.setItem('js_lang', normalized);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('js:langchange', { detail: normalized }));
+  }
+  return normalized;
+}
+
 export function getSavedUser() {
   try {
     const raw = localStorage.getItem('js_user');
@@ -24,6 +39,9 @@ export function getSavedUser() {
 export function setSavedUser(user) {
   if (user) {
     localStorage.setItem('js_user', JSON.stringify(user));
+    if (user.language) {
+      localStorage.setItem('js_lang', user.language === 'other' ? 'hne' : user.language);
+    }
   } else {
     localStorage.removeItem('js_user');
   }

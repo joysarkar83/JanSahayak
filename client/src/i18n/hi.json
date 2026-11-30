@@ -102,6 +102,7 @@
     "missing": "बाकी",
     "confirmYes": "हाँ, सही है",
     "confirmNo": "नहीं, बदलना है",
+    "confirmPrefill": "{schemeName} के लिए आपकी प्रोफ़ाइल से यह जानकारी मिली है: {summary}। क्या यह सही है?",
     "openHelper": "Portal Helper खोलें",
     "quietError": "Awaaz saaf nahi aayi, kripya dobara bolein.",
     "lowConfidenceError": "Kripya saaf aur dheere bolein, ya neeche box mein likh dein.",

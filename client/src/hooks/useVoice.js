@@ -2,11 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getLanguageConfig } from '../i18n/languages.js';
 import { apiRequest } from '../utils/api.js';
 
-const TOKEN_REFRESH_MS = 8 * 60 * 1000; // Refresh before 10-minute expiry
 const CALIBRATION_MS = 500;
 const SILENCE_AUTO_SEND_MS = 3000;
-const COMMIT_TIMEOUT_MS = 6000;
 const MIN_VAD_THRESHOLD = 0.012;
+
+function concatInt16Chunks(chunks) {
+  let totalBytes = 0;
+  for (const c of chunks) {
+    totalBytes += c.byteLength;
+  }
+  const combined = new Uint8Array(totalBytes);
+  let offset = 0;
+  for (const c of chunks) {
+    combined.set(new Uint8Array(c), offset);
+    offset += c.byteLength;
+  }
+  return combined.buffer;
+}
 
 function encodeWavFromInt16(int16Buffer, sampleRate = 16000) {
   const pcmBytes = new Uint8Array(int16Buffer);
@@ -80,17 +92,8 @@ export function useVoice({
   const workletRef = useRef(null);
   const rafRef = useRef(null);
 
-  // Wispr token cache + 8-min refresh timer
-  const tokenCacheRef = useRef(null); // { access_token, ws_url, fetchedAt }
-  const tokenPromiseRef = useRef(null);
-  const tokenRefreshTimerRef = useRef(null);
-
-  // Per-utterance Wispr WebSocket + buffer queue
-  const wsRef = useRef(null);
-  const wsReadyRef = useRef(false);
-  const bufferedChunksRef = useRef([]);
-  const packetIndexRef = useRef(0);
-  const commitResolverRef = useRef(null);
+  // Captured PCM 16kHz mono chunks for current utterance
+  const utteranceChunksRef = useRef([]);
   const flushResolverRef = useRef(null);
   const committingRef = useRef(false);
 
@@ -103,11 +106,10 @@ export function useVoice({
   const maxRmsRef = useRef(0);
   const vadTimerRef = useRef(null);
 
-  // Backup SpeechRecognition refs
+  // Free Browser SpeechRecognition fallback refs
   const srRef = useRef(null);
   const srTextRef = useRef('');
 
-  // Callback refs to break circular dependencies safely
   const onTranscriptReadyRef = useRef(onTranscriptReady);
   const onQuietTranscriptRef = useRef(onQuietTranscript);
   const onInterruptSpeechRef = useRef(onInterruptSpeech);
@@ -129,44 +131,6 @@ export function useVoice({
     setHandsFree(val);
   }, []);
 
-  // Fetch / refresh Wispr Flow token
-  const fetchWisprToken = useCallback(async (force = false) => {
-    const cached = tokenCacheRef.current;
-    if (!force && cached && Date.now() - cached.fetchedAt < TOKEN_REFRESH_MS) {
-      return cached;
-    }
-    if (tokenPromiseRef.current) {
-      return tokenPromiseRef.current;
-    }
-    tokenPromiseRef.current = apiRequest('/api/voice/token', { method: 'POST' })
-      .then((data) => {
-        const entry = {
-          access_token: data.access_token,
-          ws_url: data.ws_url,
-          fetchedAt: Date.now()
-        };
-        tokenCacheRef.current = entry;
-        return entry;
-      })
-      .finally(() => {
-        tokenPromiseRef.current = null;
-      });
-    return tokenPromiseRef.current;
-  }, []);
-
-  const scheduleTokenRefresh = useCallback(() => {
-    if (tokenRefreshTimerRef.current) {
-      clearInterval(tokenRefreshTimerRef.current);
-    }
-    tokenRefreshTimerRef.current = setInterval(() => {
-      if (!usingBackupRef.current && streamRef.current) {
-        fetchWisprToken(true).catch(() => {
-          // Will fall back to SpeechRecognition on next utterance if refresh fails
-        });
-      }
-    }, TOKEN_REFRESH_MS);
-  }, [fetchWisprToken]);
-
   const stopSpeechRecognition = useCallback(() => {
     if (srRef.current) {
       try {
@@ -179,205 +143,75 @@ export function useVoice({
     }
   }, []);
 
-  const startSpeechRecognition = useCallback(() => {
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) return false;
+  const startSpeechRecognition = useCallback(
+    ({ updateBackupChip = true } = {}) => {
+      const Ctor = getSpeechRecognitionCtor();
+      if (!Ctor) return false;
 
-    stopSpeechRecognition();
-    srTextRef.current = '';
+      stopSpeechRecognition();
+      srTextRef.current = '';
 
-    const sr = new Ctor();
-    const langCfg = getLanguageConfig(languageRef.current);
-    sr.lang = langCfg?.ttsCode || 'hi-IN';
-    sr.interimResults = true;
-    sr.continuous = true;
+      const sr = new Ctor();
+      const langCfg = getLanguageConfig(languageRef.current);
+      sr.lang = langCfg?.ttsCode || 'hi-IN';
+      sr.interimResults = true;
+      sr.continuous = true;
 
-    sr.onresult = (event) => {
-      if (pausedForTtsRef.current || manualEditRef.current) return;
-      let combined = '';
-      for (let i = 0; i < event.results.length; i++) {
-        combined += event.results[i][0]?.transcript || '';
+      sr.onresult = (event) => {
+        if (pausedForTtsRef.current || manualEditRef.current) return;
+        let combined = '';
+        for (let i = 0; i < event.results.length; i++) {
+          combined += event.results[i][0]?.transcript || '';
+        }
+        const clean = combined.trim();
+        if (clean) {
+          srTextRef.current = clean;
+          speechStartedRef.current = true;
+          lastSpeechTimeRef.current = Date.now();
+          if (updateBackupChip || !liveTranscriptRef.current) {
+            liveTranscriptRef.current = clean;
+            setLiveTranscript(clean);
+          }
+        }
+      };
+
+      sr.onerror = (e) => {
+        if (e.error === 'not-allowed') {
+          setVoiceError('Microphone permission denied. Please type below.');
+        }
+      };
+
+      sr.onend = () => {
+        if (
+          usingBackupRef.current &&
+          voiceStateRef.current === 'listening' &&
+          !pausedForTtsRef.current &&
+          !committingRef.current
+        ) {
+          try {
+            sr.start();
+          } catch {}
+        }
+      };
+
+      try {
+        sr.start();
+        srRef.current = sr;
+        return true;
+      } catch {
+        return false;
       }
-      const clean = combined.trim();
-      if (clean) {
-        srTextRef.current = clean;
-        speechStartedRef.current = true;
-        lastSpeechTimeRef.current = Date.now();
-        liveTranscriptRef.current = clean;
-        setLiveTranscript(clean);
-      }
-    };
-
-    sr.onerror = (e) => {
-      if (e.error === 'not-allowed') {
-        setVoiceError('Microphone permission denied. Please type below.');
-      }
-    };
-
-    sr.onend = () => {
-      if (
-        usingBackupRef.current &&
-        voiceStateRef.current === 'listening' &&
-        !pausedForTtsRef.current &&
-        !committingRef.current
-      ) {
-        try {
-          sr.start();
-        } catch {}
-      }
-    };
-
-    try {
-      sr.start();
-      srRef.current = sr;
-      return true;
-    } catch {
-      return false;
-    }
-  }, [stopSpeechRecognition]);
+    },
+    [stopSpeechRecognition]
+  );
 
   const switchToBackupVoice = useCallback(() => {
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-      wsRef.current = null;
-    }
-    wsReadyRef.current = false;
-    bufferedChunksRef.current = [];
     usingBackupRef.current = true;
     setUsingBackupVoice(true);
     if (voiceStateRef.current === 'listening' && !pausedForTtsRef.current) {
-      startSpeechRecognition();
+      startSpeechRecognition({ updateBackupChip: true });
     }
   }, [startSpeechRecognition]);
-
-  const sendAppendChunk = useCallback((ws, pcmBuffer) => {
-    if (!ws || ws.readyState !== WebSocket.OPEN) return;
-    const base64Wav = encodeWavFromInt16(pcmBuffer, 16000);
-    ws.send(
-      JSON.stringify({
-        type: 'append',
-        audio: base64Wav,
-        position: packetIndexRef.current,
-        packet_duration: 1.0,
-        audio_encoding: 'wav',
-        byte_encoding: 'base64'
-      })
-    );
-    packetIndexRef.current += 1;
-  }, []);
-
-  const flushBufferedChunks = useCallback(() => {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !wsReadyRef.current) return;
-    while (bufferedChunksRef.current.length > 0) {
-      const pcm = bufferedChunksRef.current.shift();
-      sendAppendChunk(ws, pcm);
-    }
-  }, [sendAppendChunk]);
-
-  const openWisprUtteranceSocket = useCallback(async () => {
-    if (usingBackupRef.current) {
-      startSpeechRecognition();
-      return;
-    }
-
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-      wsRef.current = null;
-    }
-
-    wsReadyRef.current = false;
-    packetIndexRef.current = 0;
-
-    try {
-      const { access_token, ws_url } = await fetchWisprToken(false);
-      if (voiceStateRef.current !== 'listening' || pausedForTtsRef.current) {
-        return;
-      }
-
-      const ws = new WebSocket(
-        `${ws_url}?client_key=${encodeURIComponent(`Bearer ${access_token}`)}`
-      );
-      wsRef.current = ws;
-
-      let readyTimeout = null;
-      const openTimeout = setTimeout(() => {
-        if (ws.readyState !== WebSocket.OPEN) {
-          switchToBackupVoice();
-        }
-      }, 4500);
-
-      ws.onopen = () => {
-        clearTimeout(openTimeout);
-        const rawCode = languageRef.current === 'hinglish' || languageRef.current === 'hne' ? 'hi' : languageRef.current;
-        const wisprLangs = Array.from(new Set([rawCode || 'hi', 'hi', 'en']));
-        ws.send(
-          JSON.stringify({
-            type: 'start',
-            languages: wisprLangs,
-            context: { app: { type: 'other' } }
-          })
-        );
-        // Wait briefly for server auth/info ack; if none arrives within 300ms, mark ready and flush
-        readyTimeout = setTimeout(() => {
-          if (!wsReadyRef.current && ws.readyState === WebSocket.OPEN) {
-            wsReadyRef.current = true;
-            flushBufferedChunks();
-          }
-        }, 300);
-      };
-
-      ws.onmessage = (event) => {
-        try {
-          const msg = JSON.parse(event.data);
-          if (msg.status === 'auth' || msg.status === 'info') {
-            clearTimeout(readyTimeout);
-            if (!wsReadyRef.current) {
-              wsReadyRef.current = true;
-              flushBufferedChunks();
-            }
-          } else if (msg.status === 'text' && msg.body) {
-            const text = String(msg.body.text || '').trim();
-            if (text) {
-              liveTranscriptRef.current = text;
-              setLiveTranscript(text);
-            }
-            if (msg.final === true && commitResolverRef.current) {
-              commitResolverRef.current(text || liveTranscriptRef.current.trim());
-              commitResolverRef.current = null;
-            }
-          } else if (msg.status === 'error') {
-            switchToBackupVoice();
-          }
-        } catch {
-          // ignore non-JSON frames
-        }
-      };
-
-      ws.onerror = () => {
-        clearTimeout(openTimeout);
-        clearTimeout(readyTimeout);
-        if (commitResolverRef.current) {
-          // Fall back silently if error occurred mid-utterance
-          commitResolverRef.current('');
-          commitResolverRef.current = null;
-        }
-        switchToBackupVoice();
-      };
-
-      ws.onclose = () => {
-        clearTimeout(openTimeout);
-        clearTimeout(readyTimeout);
-        wsReadyRef.current = false;
-      };
-    } catch {
-      switchToBackupVoice();
-    }
-  }, [fetchWisprToken, flushBufferedChunks, startSpeechRecognition, switchToBackupVoice]);
 
   const ensureAudioPipeline = useCallback(async () => {
     if (streamRef.current && audioCtxRef.current && workletRef.current) {
@@ -449,19 +283,13 @@ export function useVoice({
         }
       } else if (data.type === 'chunk') {
         if (data.rms > maxRmsRef.current) maxRmsRef.current = data.rms;
-        if (usingBackupRef.current) return;
-
-        const ws = wsRef.current;
-        if (ws && ws.readyState === WebSocket.OPEN && wsReadyRef.current) {
-          sendAppendChunk(ws, data.pcm);
-        } else {
-          // Buffer in memory until Wispr WebSocket is OPEN & ready
-          bufferedChunksRef.current.push(data.pcm);
+        if (!usingBackupRef.current && data.pcm) {
+          utteranceChunksRef.current.push(data.pcm);
         }
       }
     };
 
-    // Live RMS/frequency waveform loop (runs while session is active)
+    // Live RMS/frequency waveform loop
     const freqArr = new Uint8Array(analyser.frequencyBinCount);
     const drawWaveform = () => {
       if (!analyserRef.current) return;
@@ -485,7 +313,7 @@ export function useVoice({
       rafRef.current = requestAnimationFrame(drawWaveform);
     };
     rafRef.current = requestAnimationFrame(drawWaveform);
-  }, [sendAppendChunk]);
+  }, []);
 
   const commitCurrentUtterance = useCallback(async () => {
     if (committingRef.current) return liveTranscriptRef.current.trim();
@@ -498,73 +326,62 @@ export function useVoice({
     }
 
     try {
+      stopSpeechRecognition();
+
       if (usingBackupRef.current) {
-        stopSpeechRecognition();
         const text = (srTextRef.current || liveTranscriptRef.current).trim();
         srTextRef.current = '';
         return text;
       }
 
-      // Flush remaining samples in AudioWorklet as a final 1-sec packet
-      if (workletRef.current && wsRef.current?.readyState === WebSocket.OPEN) {
+      // Flush remaining samples in AudioWorklet
+      if (workletRef.current) {
         await new Promise((resolve) => {
           flushResolverRef.current = resolve;
           workletRef.current.port.postMessage({ type: 'flush' });
-          setTimeout(resolve, 400);
+          setTimeout(resolve, 350);
         });
       }
 
-      const ws = wsRef.current;
-      let finalText = liveTranscriptRef.current.trim();
+      const chunks = utteranceChunksRef.current;
+      utteranceChunksRef.current = [];
 
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        if (!wsReadyRef.current) {
-          wsReadyRef.current = true;
-          flushBufferedChunks();
-        }
-        let timedOut = false;
-        const waitForFinal = new Promise((resolve) => {
-          commitResolverRef.current = resolve;
-          setTimeout(() => {
-            timedOut = true;
-            resolve(liveTranscriptRef.current.trim());
-          }, COMMIT_TIMEOUT_MS);
-        });
+      const peakRms = maxRmsRef.current;
+      if (chunks.length === 0 || (peakRms > 0 && peakRms < 0.004)) {
+        return srTextRef.current.trim();
+      }
 
-        ws.send(
-          JSON.stringify({
-            type: 'commit',
-            total_packets: packetIndexRef.current
+      const mergedPcm = concatInt16Chunks(chunks);
+      const wavBase64 = encodeWavFromInt16(mergedPcm, 16000);
+
+      try {
+        const res = await apiRequest('/api/voice/transcribe', {
+          method: 'POST',
+          body: JSON.stringify({
+            audioBase64: wavBase64,
+            lang: languageRef.current
           })
-        );
-
-        finalText = await waitForFinal;
-        if (timedOut && !finalText) {
-          // Timeout with no transcript -> silent fallback to SpeechRecognition for next turns
+        });
+        const serverText = String(res?.transcript || '').trim();
+        if (serverText) {
+          srTextRef.current = '';
+          return serverText;
+        }
+      } catch {
+        // Silent fallback to browser SpeechRecognition result or switch to backup mode
+        if (!srTextRef.current.trim()) {
           switchToBackupVoice();
         }
       }
 
-      if (wsRef.current) {
-        try {
-          wsRef.current.close();
-        } catch {}
-        wsRef.current = null;
-      }
-      wsReadyRef.current = false;
-      bufferedChunksRef.current = [];
-
-      const peakRms = maxRmsRef.current;
-      if (!finalText || (peakRms > 0 && peakRms < 0.004 && finalText.length < 2)) {
-        return '';
-      }
-      return finalText;
+      const fallbackText = (srTextRef.current || liveTranscriptRef.current).trim();
+      srTextRef.current = '';
+      return fallbackText;
     } finally {
       committingRef.current = false;
-      commitResolverRef.current = null;
       flushResolverRef.current = null;
     }
-  }, [flushBufferedChunks, stopSpeechRecognition, switchToBackupVoice, updateVoiceState]);
+  }, [stopSpeechRecognition, switchToBackupVoice, updateVoiceState]);
 
   const startUtteranceListening = useCallback(async () => {
     if (pausedForTtsRef.current || manualEditRef.current) return;
@@ -576,7 +393,8 @@ export function useVoice({
     speechStartedRef.current = false;
     lastSpeechTimeRef.current = 0;
     maxRmsRef.current = 0;
-    bufferedChunksRef.current = [];
+    utteranceChunksRef.current = [];
+    srTextRef.current = '';
 
     if (workletRef.current) {
       workletRef.current.port.postMessage({ type: 'pause', paused: false });
@@ -585,16 +403,25 @@ export function useVoice({
 
     updateVoiceState('listening');
 
-    // Start Wispr token + WebSocket IN PARALLEL with audio pipeline initialization
-    const wsPromise = openWisprUtteranceSocket();
+    // Run free Web Speech API live preview alongside WAV recording when available
+    if (usingBackupRef.current) {
+      startSpeechRecognition({ updateBackupChip: true });
+    } else {
+      startSpeechRecognition({ updateBackupChip: false });
+    }
+
     try {
       await ensureAudioPipeline();
     } catch (err) {
-      setVoiceError(err.message || 'Microphone access failed. Please type below.');
-      updateVoiceState('idle');
-      return;
+      // Fallback gracefully if worklet fails but SpeechRecognition works
+      if (!startSpeechRecognition({ updateBackupChip: true })) {
+        setVoiceError(err.message || 'Microphone access failed. Please type below.');
+        updateVoiceState('idle');
+        return;
+      }
+      usingBackupRef.current = true;
+      setUsingBackupVoice(true);
     }
-    await wsPromise;
 
     if (vadTimerRef.current) {
       clearInterval(vadTimerRef.current);
@@ -610,7 +437,6 @@ export function useVoice({
         return;
       }
 
-      // Only auto-send once speech was actually detected above calibrated threshold
       if (speechStartedRef.current && lastSpeechTimeRef.current > 0) {
         const silenceMs = Date.now() - lastSpeechTimeRef.current;
         if (silenceMs >= SILENCE_AUTO_SEND_MS) {
@@ -626,7 +452,7 @@ export function useVoice({
         }
       }
     }, 200);
-  }, [commitCurrentUtterance, ensureAudioPipeline, openWisprUtteranceSocket, updateVoiceState]);
+  }, [commitCurrentUtterance, ensureAudioPipeline, startSpeechRecognition, updateVoiceState]);
 
   const startListening = useCallback(async () => {
     if (voiceStateRef.current === 'speaking') {
@@ -636,9 +462,8 @@ export function useVoice({
     setManualEditMode(false);
     manualEditRef.current = false;
     updateHandsFree(true);
-    scheduleTokenRefresh();
     await startUtteranceListening();
-  }, [scheduleTokenRefresh, startUtteranceListening, updateHandsFree]);
+  }, [startUtteranceListening, updateHandsFree]);
 
   const stopListening = useCallback(() => {
     if (vadTimerRef.current) {
@@ -646,14 +471,7 @@ export function useVoice({
       vadTimerRef.current = null;
     }
     stopSpeechRecognition();
-    if (wsRef.current) {
-      try {
-        wsRef.current.close();
-      } catch {}
-      wsRef.current = null;
-    }
-    wsReadyRef.current = false;
-    bufferedChunksRef.current = [];
+    utteranceChunksRef.current = [];
     if (workletRef.current) {
       workletRef.current.port.postMessage({ type: 'pause', paused: true });
     }
@@ -718,7 +536,6 @@ export function useVoice({
   }, [stopSpeechRecognition, updateVoiceState]);
 
   const resumeAfterSpeech = useCallback(() => {
-    // Short echo-tail guard before resuming audio
     setTimeout(() => {
       pausedForTtsRef.current = false;
       if (handsFreeRef.current && !manualEditRef.current && voiceStateRef.current !== 'listening') {
@@ -729,18 +546,11 @@ export function useVoice({
     }, 180);
   }, [startUtteranceListening, updateVoiceState]);
 
-  // Tear down persistent audio only on unmount
   useEffect(() => {
     return () => {
-      if (tokenRefreshTimerRef.current) clearInterval(tokenRefreshTimerRef.current);
       if (vadTimerRef.current) clearInterval(vadTimerRef.current);
       if (rafRef.current) cancelAnimationFrame(rafRef.current);
       stopSpeechRecognition();
-      if (wsRef.current) {
-        try {
-          wsRef.current.close();
-        } catch {}
-      }
       if (workletRef.current) {
         try {
           workletRef.current.disconnect();
@@ -752,7 +562,6 @@ export function useVoice({
       if (audioCtxRef.current) {
         audioCtxRef.current.close().catch(() => {});
       }
-      window.speechSynthesis?.cancel();
     };
   }, [stopSpeechRecognition]);
 

@@ -1,14 +1,20 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
+  ArrowUpRight,
   AudioLines,
   Check,
   Copy,
   FileText,
+  History,
   ListChecks,
+  Plus,
   Radio,
   RotateCcw,
   Send,
   Sparkles,
+  Trash2,
+  UserCheck,
   Volume2
 } from 'lucide-react';
 import { motion } from 'framer-motion';
@@ -16,16 +22,13 @@ import ChatTopBar from '../components/ChatTopBar.jsx';
 import FieldChecklist from '../components/FieldChecklist.jsx';
 import ProfileSummaryCard from '../components/ProfileSummaryCard.jsx';
 import SchemeCardList from '../components/SchemeCardList.jsx';
-import { Button, Chip, ConfettiBurst, Input, Orb, Sheet } from '../components/ui/index.js';
+import { Button, Card, Chip, ConfettiBurst, Input, Orb, Sheet } from '../components/ui/index.js';
 import { use3DCapable } from '../hooks/use3DCapable.js';
 import { useChatSession } from '../hooks/useChatSession.js';
-import { getStrings, translateMessage } from '../i18n/index.js';
+import { getFieldLabel, getStrings, translateMessage } from '../i18n/index.js';
 
 const ChatDockCanvas = lazy(() => import('../components/3d/ChatDockCanvas.jsx'));
 
-/**
- * Word-by-word reveal (~35 chars/s) starting when triggered and skipping cleanly on tap.
- */
 function RevealText({ text = '', active = false, startGate = true }) {
   const [visibleLen, setVisibleLen] = useState(() => (active ? 0 : text.length));
   const [skipped, setSkipped] = useState(!active);
@@ -71,8 +74,150 @@ function RevealText({ text = '', active = false, startGate = true }) {
   );
 }
 
-export default function ChatPage({ user, onUserUpdate, onLogout }) {
-  const language = user?.language === 'other' ? 'hne' : user?.language || 'hinglish';
+function MasterProfileCardPanel({ profile = {}, language = 'hinglish' }) {
+  const s = getStrings(language);
+  const coreKeys = [
+    'name', 'age', 'gender', 'state', 'district',
+    'occupation', 'annual_income', 'land_acres', 'category'
+  ];
+  const extraEntries = Object.entries(profile?.extra || {}).filter(
+    ([, v]) => v !== undefined && v !== null && v !== ''
+  );
+
+  const filledRows = [
+    ...coreKeys
+      .map((k) => [k, profile?.[k]])
+      .filter(([, v]) => v !== undefined && v !== null && v !== ''),
+    ...extraEntries
+  ];
+
+  return (
+    <Card className="p-5 space-y-4">
+      <div className="flex items-start justify-between gap-2 pb-3 border-b border-border">
+        <div className="text-start">
+          <h2 className="font-display text-lg uppercase tracking-wide text-ink">
+            {s.landing.nodes.profile}
+          </h2>
+          <p className="text-xs text-muted mt-0.5">
+            Synced across all chats · Saved in English only
+          </p>
+        </div>
+        <Link to="/settings" className="text-xs font-medium text-accent hover:underline shrink-0">
+          {s.nav.settings}
+        </Link>
+      </div>
+
+      {filledRows.length === 0 ? (
+        <p className="text-sm text-muted text-start">
+          Speak or fill any scheme to build your reusable English profile card.
+        </p>
+      ) : (
+        <div className="space-y-2.5">
+          {filledRows.map(([k, val]) => (
+            <div
+              key={k}
+              className="rounded-[12px] border border-border bg-bg/50 px-3.5 py-2 flex items-center justify-between gap-3 text-start"
+            >
+              <span className="text-xs text-muted">{getFieldLabel(language, k)}</span>
+              <span className="text-sm font-medium text-ink break-all text-end">{String(val)}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function ConversationListPanel({
+  conversations = [],
+  activeId,
+  onSelect,
+  onNew,
+  onDelete
+}) {
+  return (
+    <Card className="p-4 space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-sm font-bold text-ink flex items-center gap-1.5">
+          <History className="w-4 h-4 text-muted" />
+          Past Chats & Drafts
+        </span>
+        <button
+          type="button"
+          onClick={onNew}
+          className="px-2.5 py-1.5 rounded-full bg-ink text-surface text-xs font-medium inline-flex items-center gap-1 hover:bg-ink/90 transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          New
+        </button>
+      </div>
+
+      {conversations.length === 0 ? (
+        <p className="text-xs text-muted text-start py-2">
+          Your past conversations and formed drafts will appear here.
+        </p>
+      ) : (
+        <ul className="space-y-2 max-h-[60vh] overflow-y-auto pe-1">
+          {conversations.map((conv) => {
+            const isActive = activeId === conv._id;
+            return (
+              <li
+                key={conv._id}
+                className={`rounded-[14px] border p-3 transition-colors ${
+                  isActive ? 'border-ink bg-bg/70' : 'border-border bg-surface hover:border-ink/40'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onSelect(conv._id)}
+                    className="flex-1 min-w-0 text-start"
+                  >
+                    <p className="text-sm font-semibold text-ink truncate">
+                      {conv.schemeName || conv.title || 'Conversation'}
+                    </p>
+                    <p className="text-[11px] text-muted mt-0.5 truncate">
+                      {conv.messageCount || 0} msgs · {conv.stage}
+                    </p>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(conv._id)}
+                    aria-label="Delete conversation"
+                    className="text-muted hover:text-danger p-1 shrink-0"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                {conv.draftId && (
+                  <div className="mt-2 pt-2 border-t border-border/60 flex items-center justify-between">
+                    <span className="text-[11px] text-success font-medium">Draft saved</span>
+                    <Link
+                      to={`/helper/${conv.draftId}`}
+                      className="text-[11px] font-medium text-ink hover:text-accent inline-flex items-center gap-0.5"
+                    >
+                      Helper <ArrowUpRight className="w-3 h-3" />
+                    </Link>
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
+  );
+}
+
+export default function ChatPage({
+  user,
+  language: propLanguage,
+  onLanguageChange,
+  onUserUpdate,
+  onLogout
+}) {
+  const language = propLanguage || (user?.language === 'other' ? 'hne' : user?.language) || 'hinglish';
   const s = getStrings(language);
   const inputRef = useRef(null);
   const scrollContainerRef = useRef(null);
@@ -81,6 +226,8 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
   const prevStageRef = useRef('greeting');
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [historySheetOpen, setHistorySheetOpen] = useState(false);
+  const [rightTab, setRightTab] = useState('form'); // 'form' | 'profile'
   const [copiedId, setCopiedId] = useState(null);
   const [showConfetti, setShowConfetti] = useState(false);
 
@@ -89,6 +236,11 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
   const {
     dialogueState,
     messages,
+    conversations,
+    activeConversationId,
+    startNewConversation,
+    loadConversation,
+    deleteConversation,
     busy,
     networkNotice,
     flashedField,
@@ -97,9 +249,14 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
     sendTurn,
     selectSchemeCard,
     changeLanguage
-  } = useChatSession({ user, onUserUpdate, inputRef });
+  } = useChatSession({
+    user,
+    language,
+    onLanguageChange,
+    onUserUpdate,
+    inputRef
+  });
 
-  // Confetti + gentle haptic when draft is finalized
   useEffect(() => {
     if (prevStageRef.current !== 'done' && dialogueState.stage === 'done') {
       setShowConfetti(true);
@@ -110,7 +267,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
     prevStageRef.current = dialogueState.stage;
   }, [dialogueState.stage]);
 
-  // Track user manual scrolling so auto-scroll pauses when scrolled up
   const handleScroll = () => {
     const el = scrollContainerRef.current;
     if (!el) return;
@@ -151,7 +307,7 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
     if (stage === 'slot_filling') {
       chips.push({ label: s.chat.dontKnowChip || 'Pata nahi', value: s.chat.dontKnowChip || 'Pata nahi' });
     }
-    if (stage === 'confirm_risky' || stage === 'read_back') {
+    if (stage === 'confirm_risky' || stage === 'read_back' || stage === 'confirm_prefill') {
       chips.push({ label: s.chat.yesChip || 'Haan', value: s.chat.confirmYes });
       chips.push({ label: s.chat.noChip || 'Nahi', value: s.chat.confirmNo });
     }
@@ -181,20 +337,42 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
   return (
     <div className="min-h-screen flex flex-col bg-bg text-ink">
       <ConfettiBurst active={showConfetti} />
-      <ChatTopBar user={user} onLanguageChange={changeLanguage} onLogout={onLogout} />
+      <ChatTopBar user={{ ...user, language }} onLanguageChange={changeLanguage} onLogout={onLogout} />
 
-      <div className="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-6 pt-4 pb-0 min-h-0">
+      <div className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 flex flex-col lg:flex-row gap-5 pt-4 pb-0 min-h-0">
+        {/* Desktop Left Panel: Past Conversations & Drafts */}
+        <aside className="hidden xl:block w-64 shrink-0 pb-6 overflow-y-auto">
+          <ConversationListPanel
+            conversations={conversations}
+            activeId={activeConversationId}
+            onSelect={loadConversation}
+            onNew={startNewConversation}
+            onDelete={deleteConversation}
+          />
+        </aside>
+
         {/* Center Conversation Column */}
         <div className="flex-1 flex flex-col min-h-0">
           {/* Action bar */}
-          <div className="flex items-center justify-between gap-3 pb-3 border-b border-border">
-            <span className="text-sm text-muted truncate text-start">
-              {dialogueState.selectedScheme ? dialogueState.selectedScheme.name : s.tagline}
-            </span>
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-border">
+            <div className="flex items-center gap-2 min-w-0">
+              <Button
+                variant="secondary"
+                className="xl:hidden px-3 text-xs sm:text-sm"
+                onClick={() => setHistorySheetOpen(true)}
+              >
+                <History className="w-4 h-4" />
+                <span className="hidden sm:inline">Chats</span>
+              </Button>
+              <span className="text-sm text-muted truncate text-start">
+                {dialogueState.selectedScheme ? dialogueState.selectedScheme.name : s.tagline}
+              </span>
+            </div>
+
             <div className="flex items-center gap-2 shrink-0">
               <Button
                 variant="secondary"
-                className="lg:hidden px-4 text-sm"
+                className="lg:hidden px-3 text-xs sm:text-sm"
                 onClick={() => setSheetOpen(true)}
               >
                 <ListChecks className="w-4 h-4" />
@@ -202,7 +380,7 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
               </Button>
               <Button
                 variant="secondary"
-                className="px-4 text-sm"
+                className="px-3.5 text-xs sm:text-sm"
                 onClick={() => sendTurn(s.chat.draftBanao)}
               >
                 <FileText className="w-4 h-4" />
@@ -224,7 +402,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
             className="flex-1 overflow-y-auto py-6 space-y-5 max-w-2xl w-full mx-auto pe-1"
             aria-live="polite"
           >
-            {/* Welcome Card before user's first message */}
             {!hasUserSpoken && (
               <motion.div
                 initial={{ opacity: 0, y: 12 }}
@@ -283,7 +460,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                   transition={{ type: 'spring', stiffness: 340, damping: 28 }}
                   className="flex items-start gap-3"
                 >
-                  {/* Small gradient avatar */}
                   <div
                     aria-hidden="true"
                     className="w-8 h-8 rounded-full orb-gradient shrink-0 mt-1 flex items-center justify-center text-surface text-xs font-bold shadow-sm"
@@ -299,7 +475,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                         startGate={speech.isSpeaking || speech.voiceUnavailable || !busy}
                       />
 
-                      {/* Subtle replay / copy row */}
                       <div className="mt-2 pt-1.5 border-t border-border/60 flex items-center gap-3 text-xs text-muted">
                         <button
                           type="button"
@@ -330,6 +505,38 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                         </button>
                       </div>
                     </div>
+
+                    {/* Prefill Profile Confirmation Card (ONLY required fields for selected scheme) */}
+                    {isLatest && m.ui?.prefillConfirm && dialogueState.stage === 'confirm_prefill' && (
+                      <Card className="p-4 space-y-3 border-ink/30">
+                        <div className="flex items-center justify-between gap-2 text-start">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-accent">
+                            {m.ui.prefillConfirm.schemeName}
+                          </span>
+                          <Chip tone="muted">English profile values</Chip>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {m.ui.prefillConfirm.fields.map((f) => (
+                            <div
+                              key={f.key}
+                              className="rounded-[12px] border border-border bg-bg/50 px-3 py-2 text-start"
+                            >
+                              <div className="text-[11px] text-muted">{getFieldLabel(language, f.key)}</div>
+                              <div className="text-sm font-medium text-ink break-all">{String(f.value)}</div>
+                            </div>
+                          ))}
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          <Button variant="primary" onClick={() => sendTurn(s.chat.confirmYes)}>
+                            <Check className="w-4 h-4" />
+                            {s.chat.confirmYes}
+                          </Button>
+                          <Button variant="secondary" onClick={() => sendTurn(s.chat.confirmNo)}>
+                            {s.chat.confirmNo}
+                          </Button>
+                        </div>
+                      </Card>
+                    )}
 
                     {isLatest && m.ui?.quickReplies && dialogueState.stage === 'greeting' && (
                       <div className="flex flex-wrap gap-2">
@@ -364,7 +571,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                       />
                     )}
 
-                    {/* Contextual quick chips under latest assistant bubble */}
                     {isLatest && !busy && dialogueState.stage !== 'greeting' && (
                       <div className="flex flex-wrap gap-2 pt-0.5">
                         {contextualChips.map((chip) => (
@@ -385,7 +591,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
               );
             })}
 
-            {/* Live Ghost Bubble while user speaks */}
             {voice.isListening && voice.liveTranscript.trim() && (
               <div className="flex justify-end">
                 <div className="max-w-[85%] rounded-[20px] rounded-ee-[6px] border border-dashed border-ink/30 bg-surface/70 px-4 py-3 text-[16px] text-ink/70 flex items-center gap-2 text-start">
@@ -395,7 +600,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
               </div>
             )}
 
-            {/* Animated 3-dot typing indicator while waiting for response */}
             {busy && (
               <div className="flex items-start gap-3">
                 <div
@@ -418,7 +622,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
           {/* Bottom Dock */}
           <div className="sticky bottom-0 bg-bg/95 backdrop-blur border-t border-border pt-2 pb-[calc(12px+env(safe-area-inset-bottom))]">
             <form onSubmit={handleSubmit} className="max-w-2xl w-full mx-auto space-y-2">
-              {/* Live gradient waveform + status chips */}
               <div className="flex items-center justify-between gap-3 px-1">
                 <div className="flex items-center gap-1 h-5" aria-hidden="true">
                   {voice.waveform.slice(0, 14).map((bar, i) => {
@@ -457,7 +660,6 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
                 </div>
               </div>
 
-              {/* 96px 3D Orb (or 2D fallback) + Hands-free toggle + Pill Input + Conditional Send */}
               <div className="flex items-center gap-3">
                 {is3DCapable ? (
                   <Suspense
@@ -528,24 +730,71 @@ export default function ChatPage({ user, onUserUpdate, onLogout }) {
           </div>
         </div>
 
-        {/* Desktop Right Panel: "Your form" */}
-        <aside className="hidden lg:block w-80 xl:w-96 shrink-0 pb-6 overflow-y-auto">
+        {/* Desktop Right Panel: Switch between "Your Form" and Master "Profile Card" */}
+        <aside className="hidden lg:block w-80 xl:w-96 shrink-0 pb-6 overflow-y-auto space-y-3">
+          <div className="grid grid-cols-2 gap-1.5 bg-surface border border-border rounded-full p-1">
+            <button
+              type="button"
+              onClick={() => setRightTab('form')}
+              className={`min-h-[36px] rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                rightTab === 'form' ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
+              }`}
+            >
+              <ListChecks className="w-3.5 h-3.5" />
+              {s.chat.yourForm}
+            </button>
+            <button
+              type="button"
+              onClick={() => setRightTab('profile')}
+              className={`min-h-[36px] rounded-full text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors ${
+                rightTab === 'profile' ? 'bg-ink text-surface' : 'text-muted hover:text-ink'
+              }`}
+            >
+              <UserCheck className="w-3.5 h-3.5" />
+              {s.landing.nodes.profile}
+            </button>
+          </div>
+
+          {rightTab === 'form' ? (
+            <FieldChecklist
+              scheme={dialogueState.selectedScheme}
+              draftFields={dialogueState.draftFields}
+              pendingFields={dialogueState.pendingFields}
+              language={language}
+            />
+          ) : (
+            <MasterProfileCardPanel profile={dialogueState.profile} language={language} />
+          )}
+        </aside>
+      </div>
+
+      {/* Mobile Form & Master Profile Sheet */}
+      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={s.chat.yourForm}>
+        <div className="space-y-4">
           <FieldChecklist
             scheme={dialogueState.selectedScheme}
             draftFields={dialogueState.draftFields}
             pendingFields={dialogueState.pendingFields}
             language={language}
           />
-        </aside>
-      </div>
+          <MasterProfileCardPanel profile={dialogueState.profile} language={language} />
+        </div>
+      </Sheet>
 
-      {/* Mobile Bottom Sheet */}
-      <Sheet open={sheetOpen} onClose={() => setSheetOpen(false)} title={s.chat.yourForm}>
-        <FieldChecklist
-          scheme={dialogueState.selectedScheme}
-          draftFields={dialogueState.draftFields}
-          pendingFields={dialogueState.pendingFields}
-          language={language}
+      {/* Mobile / Tablet Past Conversations Sheet */}
+      <Sheet open={historySheetOpen} onClose={() => setHistorySheetOpen(false)} title="Past Chats & Drafts">
+        <ConversationListPanel
+          conversations={conversations}
+          activeId={activeConversationId}
+          onSelect={(id) => {
+            loadConversation(id);
+            setHistorySheetOpen(false);
+          }}
+          onNew={() => {
+            startNewConversation();
+            setHistorySheetOpen(false);
+          }}
+          onDelete={deleteConversation}
         />
       </Sheet>
     </div>

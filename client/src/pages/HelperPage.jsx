@@ -7,9 +7,9 @@ import { useSpeech } from '../hooks/useSpeech.js';
 import { getFieldLabel, getStrings } from '../i18n/index.js';
 import { apiRequest, getDraftLocal } from '../utils/api.js';
 
-export default function HelperPage({ user, onLogout }) {
+export default function HelperPage({ user, language: propLanguage, onLanguageChange, onLogout }) {
   const { draftId } = useParams();
-  const language = user?.language === 'other' ? 'hne' : user?.language || 'hinglish';
+  const language = propLanguage || (user?.language === 'other' ? 'hne' : user?.language) || 'hinglish';
   const s = getStrings(language);
   const speech = useSpeech({ language });
 
@@ -69,7 +69,7 @@ export default function HelperPage({ user, onLogout }) {
 
   return (
     <div className="min-h-screen bg-bg text-ink">
-      <ChatTopBar user={user} onLogout={onLogout} />
+      <ChatTopBar user={{ ...user, language }} onLanguageChange={onLanguageChange} onLogout={onLogout} />
 
       <div className="max-w-2xl mx-auto p-4 sm:p-6">
         {loading ? (

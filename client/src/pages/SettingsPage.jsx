@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, Check } from 'lucide-react';
 import ChatTopBar from '../components/ChatTopBar.jsx';
 import LanguagePicker from '../components/LanguagePicker.jsx';
-import { Button, Card, Input } from '../components/ui/index.js';
+import { Button, Card, Chip, Input } from '../components/ui/index.js';
 import { getFieldLabel, useLanguageRuntime } from '../i18n/index.js';
 import { apiRequest, setSavedUser } from '../utils/api.js';
 
@@ -21,10 +21,14 @@ const CORE_FIELDS = [
 
 const EXTRA_FIELDS = ['aadhaar_last4', 'bank_account', 'ifsc', 'ration_card_number'];
 
-export default function SettingsPage({ user, onUserUpdate, onLogout }) {
-  const [language, setLanguage] = useState(
-    user?.language === 'other' ? 'hne' : user?.language || 'hinglish'
-  );
+export default function SettingsPage({
+  user,
+  language: propLanguage,
+  onLanguageChange,
+  onUserUpdate,
+  onLogout
+}) {
+  const language = propLanguage || (user?.language === 'other' ? 'hne' : user?.language) || 'hinglish';
   const [profile, setProfile] = useState({
     name: user?.profile?.name ?? '',
     age: user?.profile?.age ?? '',
@@ -75,14 +79,7 @@ export default function SettingsPage({ user, onUserUpdate, onLogout }) {
     <div className="min-h-screen bg-bg text-ink">
       <ChatTopBar
         user={{ ...user, language }}
-        onLanguageChange={(next) => {
-          setLanguage(next);
-          if (user) {
-            const updated = { ...user, language: next };
-            setSavedUser(updated);
-            onUserUpdate?.(updated);
-          }
-        }}
+        onLanguageChange={onLanguageChange}
         onLogout={onLogout}
       />
 
@@ -90,7 +87,10 @@ export default function SettingsPage({ user, onUserUpdate, onLogout }) {
         <Card className="p-6 sm:p-8 space-y-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div className="text-start">
-              <h1 className="text-2xl font-bold text-ink">{s.settings.title}</h1>
+              <div className="flex items-center gap-2 mb-1">
+                <h1 className="text-2xl font-bold text-ink">{s.settings.title}</h1>
+                <Chip tone="muted">English-only stored card</Chip>
+              </div>
               <p className="text-base text-muted mt-1">{s.settings.subtitle}</p>
             </div>
             <Link to="/chat">
@@ -116,7 +116,7 @@ export default function SettingsPage({ user, onUserUpdate, onLogout }) {
           <form onSubmit={handleSave} className="space-y-6">
             <div>
               <label className="block text-sm font-medium text-ink mb-2 text-start">{s.auth.language}</label>
-              <LanguagePicker value={language} onChange={setLanguage} uiLang={language} />
+              <LanguagePicker value={language} onChange={onLanguageChange} uiLang={language} />
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

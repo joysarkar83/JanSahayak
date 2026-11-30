@@ -103,6 +103,8 @@
     "missing": "Baaki",
     "confirmYes": "Haan, sahi hai",
     "confirmNo": "Nahi, badalna hai",
+    "confirmPrefill": "{schemeName} ke liye aapki profile se yeh jankari mili hai: {summary}. Kya yeh sahi hai?",
+    "confirmPrefillSpeech": "{schemeName} के लिए आपकी profile से यह जानकारी मिली है: {summary}। क्या यह सही है?",
     "openHelper": "Portal Helper kholein",
     "quietError": "Awaaz saaf nahi aayi, kripya dobara bolein.",
     "quietErrorSpeech": "आवाज़ साफ़ नहीं आई, कृपया दोबारा बोलिए।",

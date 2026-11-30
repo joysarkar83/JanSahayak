@@ -1,13 +1,36 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  FileText,
+  History,
+  LogOut,
+  Mic,
+  ShieldCheck,
+  Sparkles,
+  UserCheck
+} from 'lucide-react';
 import { animate, motion, useInView, useMotionValueEvent, useScroll } from 'framer-motion';
 import LanguagePicker from '../components/LanguagePicker.jsx';
-import { Button, Card, DotNumber, MagneticButton, Orb } from '../components/ui/index.js';
+import { Button, Card, Chip, DotNumber, MagneticButton, Orb } from '../components/ui/index.js';
 import { use3DCapable } from '../hooks/use3DCapable.js';
-import { getStrings, LANGUAGES, loadLanguageBundle, useLanguageRuntime } from '../i18n/index.js';
+import { getFieldLabel, getStrings, LANGUAGES, loadLanguageBundle, useLanguageRuntime } from '../i18n/index.js';
+import { apiRequest } from '../utils/api.js';
 
-const LandingCanvas = lazy(() => import('../components/3d/LandingCanvas.jsx'));
+const DashboardCanvasPort = lazy(() => import('../components/3d/Dashboard3DScenes.jsx'));
+const HeroOrbView = lazy(() =>
+  import('../components/3d/Dashboard3DScenes.jsx').then((m) => ({ default: m.HeroOrbView }))
+);
+const SchemesCrystalView = lazy(() =>
+  import('../components/3d/Dashboard3DScenes.jsx').then((m) => ({ default: m.SchemesCrystalView }))
+);
+const StepsTorusView = lazy(() =>
+  import('../components/3d/Dashboard3DScenes.jsx').then((m) => ({ default: m.StepsTorusView }))
+);
+const GlobePolyView = lazy(() =>
+  import('../components/3d/Dashboard3DScenes.jsx').then((m) => ({ default: m.GlobePolyView }))
+);
 
 const FALLBACK_SPEAK_WORDS = {
   en: 'Speak',
@@ -28,6 +51,28 @@ const FALLBACK_SPEAK_WORDS = {
   te: 'మాట్లాడండి',
   ta: 'பேசுங்கள்'
 };
+
+const FALLBACK_SCHEMES_OVERVIEW = [
+  { id: 'pm-kisan', name: 'PM-KISAN', category: 'farmers', minAge: 18, maxIncome: null, portalUrl: 'https://pmkisan.gov.in', requiredDocs: ['Aadhaar Card', 'Land Record', 'Bank Passbook'] },
+  { id: 'pmay-g', name: 'PMAY-G (Awaas Yojana)', category: 'housing', minAge: 18, maxIncome: 180000, portalUrl: 'https://pmayg.nic.in', requiredDocs: ['Aadhaar Card', 'MGNREGA Job Card', 'Bank Passbook'] },
+  { id: 'pm-jay', name: 'Ayushman Bharat PM-JAY', category: 'housing', minAge: null, maxIncome: 250000, portalUrl: 'https://beneficiary.nha.gov.in', requiredDocs: ['Aadhaar Card', 'Ration Card', 'Income Certificate'] },
+  { id: 'sukanya-samriddhi', name: 'Sukanya Samriddhi Yojana', category: 'women', maxAge: 10, gender: 'female', portalUrl: 'https://www.nsiindia.gov.in', requiredDocs: ['Birth Certificate', 'Guardian Aadhaar'] },
+  { id: 'mahtari-vandan', name: 'Mahtari Vandan Yojana (CG)', category: 'women', minAge: 21, maxAge: 60, gender: 'female', states: ['Chhattisgarh'], portalUrl: 'https://mahtarivandan.cgstate.gov.in', requiredDocs: ['Aadhaar Card', 'CG Domicile', 'Marriage Certificate'] },
+  { id: 'pm-mudra', name: 'PM Mudra Yojana', category: 'workers', minAge: 18, maxAge: 65, portalUrl: 'https://www.mudra.org.in', requiredDocs: ['Aadhaar Card', 'PAN Card', 'Business Proof'] },
+  { id: 'post-matric-scholarship', name: 'Post-Matric Scholarship', category: 'students', minAge: 15, maxAge: 35, maxIncome: 250000, portalUrl: 'https://scholarships.gov.in', requiredDocs: ['Caste Certificate', 'Income Certificate', 'Fee Receipt'] },
+  { id: 'pm-ujjwala', name: 'PM Ujjwala Yojana', category: 'women', minAge: 18, maxIncome: 200000, gender: 'female', portalUrl: 'https://www.pmuy.gov.in', requiredDocs: ['Aadhaar Card', 'Ration Card', 'Bank Account'] },
+  { id: 'atal-pension', name: 'Atal Pension Yojana', category: 'workers', minAge: 18, maxAge: 40, portalUrl: 'https://www.npscra.nsdl.co.in', requiredDocs: ['Aadhaar Card', 'Savings Bank Account'] },
+  { id: 'pm-vishwakarma', name: 'PM Vishwakarma Yojana', category: 'workers', minAge: 18, portalUrl: 'https://pmvishwakarma.gov.in', requiredDocs: ['Aadhaar Card', 'Ration Card', 'Skill Certificate'] }
+];
+
+function classifyScheme(scheme) {
+  const id = scheme.id || '';
+  if (id === 'pm-kisan') return 'farmers';
+  if (id === 'sukanya-samriddhi' || id === 'mahtari-vandan' || id === 'pm-ujjwala') return 'women';
+  if (id === 'post-matric-scholarship') return 'students';
+  if (id === 'pmay-g' || id === 'pm-jay') return 'housing';
+  return 'workers';
+}
 
 function CountUpStat({ value, className = '' }) {
   const ref = useRef(null);
@@ -96,13 +141,19 @@ function TiltStepCard({ step, index, active }) {
   );
 }
 
-export default function LandingPage({ user }) {
-  const [lang, setLang] = useState(
-    user?.language === 'other' ? 'hne' : user?.language || 'hinglish'
-  );
+export default function LandingPage({ user, language: propLanguage, onLanguageChange, onLogout }) {
+  const navigate = useNavigate();
+  const rootRef = useRef(null);
+  const lang = propLanguage || (user?.language === 'other' ? 'hne' : user?.language) || 'hinglish';
+
   const [tickerIndex, setTickerIndex] = useState(0);
   const [speakWords, setSpeakWords] = useState(FALLBACK_SPEAK_WORDS);
   const [activeStep, setActiveStep] = useState(0);
+  const [heroHovered, setHeroHovered] = useState(false);
+
+  const [schemes, setSchemes] = useState(FALLBACK_SCHEMES_OVERVIEW);
+  const [schemeCategory, setSchemeCategory] = useState('all');
+  const [recentConversations, setRecentConversations] = useState([]);
 
   const s = useLanguageRuntime(lang);
   const { is3DCapable } = use3DCapable();
@@ -144,6 +195,50 @@ export default function LandingPage({ user }) {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    apiRequest('/api/schemes')
+      .then((data) => {
+        if (Array.isArray(data?.schemes) && data.schemes.length > 0) {
+          setSchemes(data.schemes);
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    if (!user) {
+      setRecentConversations([]);
+      return;
+    }
+    apiRequest('/api/conversations')
+      .then((data) => {
+        if (Array.isArray(data?.conversations)) {
+          setRecentConversations(data.conversations.slice(0, 4));
+        }
+      })
+      .catch(() => {});
+  }, [user]);
+
+  const filteredSchemes = useMemo(() => {
+    if (schemeCategory === 'all') return schemes;
+    return schemes.filter((sc) => (sc.category || classifyScheme(sc)) === schemeCategory);
+  }, [schemeCategory, schemes]);
+
+  const profileRows = useMemo(() => {
+    if (!user?.profile) return [];
+    const keys = [
+      'name', 'age', 'gender', 'state', 'district',
+      'occupation', 'annual_income', 'land_acres', 'category'
+    ];
+    const rows = keys
+      .map((k) => [k, user.profile?.[k]])
+      .filter(([, v]) => v !== undefined && v !== null && v !== '');
+    for (const [k, v] of Object.entries(user.profile?.extra || {})) {
+      if (v !== undefined && v !== null && v !== '') rows.push([k, v]);
+    }
+    return rows;
+  }, [user]);
+
   const currentTickerLang = LANGUAGES[tickerIndex];
   const currentSpeakWord =
     speakWords[currentTickerLang.code] ||
@@ -160,51 +255,99 @@ export default function LandingPage({ user }) {
   const headlineTrailingWords = ['FILL.', 'DONE.'];
 
   return (
-    <div className="min-h-screen bg-bg text-ink">
-      {/* Top Nav */}
-      <header className="max-w-6xl mx-auto px-5 sm:px-8 h-20 flex items-center justify-between gap-4 relative z-20">
-        <Link to="/" className="flex items-center gap-2.5 min-h-[48px]">
-          <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-surface font-display text-sm uppercase">
-            JS
-          </span>
-          <span className="font-display uppercase text-lg tracking-wide text-ink">
-            {s.appName}
-          </span>
-        </Link>
+    <div ref={rootRef} className="min-h-screen bg-bg text-ink relative">
+      {/* Single shared WebGL Canvas driving all <View> 3D scenes across sections */}
+      {is3DCapable && (
+        <Suspense fallback={null}>
+          <DashboardCanvasPort eventSourceRef={rootRef} />
+        </Suspense>
+      )}
 
-        <nav className="hidden md:flex items-center gap-8 text-base font-medium text-muted">
-          <a href="#how-it-works" className="hover:text-ink transition-colors">
-            {s.nav.howItWorks}
-          </a>
-          <a href="#languages" className="hover:text-ink transition-colors">
-            {s.nav.languages}
-          </a>
-        </nav>
+      {/* Top Navigation with Stylish Language Dropdown + Login / Signup */}
+      <header className="sticky top-0 z-30 bg-bg/92 backdrop-blur border-b border-border">
+        <div className="max-w-6xl mx-auto px-4 sm:px-8 h-20 flex items-center justify-between gap-3">
+          <Link to="/" className="flex items-center gap-2.5 min-h-[48px] shrink-0">
+            <span className="w-8 h-8 rounded-full orb-gradient inline-flex items-center justify-center text-surface font-display text-sm uppercase">
+              JS
+            </span>
+            <span className="font-display uppercase text-lg tracking-wide text-ink">
+              {s.appName}
+            </span>
+          </Link>
 
-        <div className="flex items-center gap-3">
-          {!user && (
-            <Link
-              to="/login"
-              className="min-h-[48px] inline-flex items-center px-2 text-base font-medium text-ink hover:text-muted transition-colors"
-            >
-              {s.nav.login}
-            </Link>
-          )}
-          <MagneticButton>
-            <Link to={startTo}>
-              <Button variant="primary">{s.nav.start}</Button>
-            </Link>
-          </MagneticButton>
+          <nav className="hidden lg:flex items-center gap-7 text-sm font-medium text-muted">
+            <a href="#schemes" className="hover:text-ink transition-colors">
+              Schemes (10)
+            </a>
+            <a href="#how-it-works" className="hover:text-ink transition-colors">
+              {s.nav.howItWorks}
+            </a>
+            <a href="#languages" className="hover:text-ink transition-colors">
+              {s.nav.languages}
+            </a>
+          </nav>
+
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Stylish Searchable Script Dropdown */}
+            <LanguagePicker
+              compact
+              value={lang}
+              onChange={(next) => onLanguageChange?.(next)}
+              uiLang={lang}
+            />
+
+            {!user ? (
+              <>
+                <Link
+                  to="/login"
+                  className="min-h-[44px] inline-flex items-center px-3 sm:px-4 rounded-full border border-border bg-surface text-sm font-medium text-ink hover:border-ink/40 transition-colors"
+                >
+                  {s.nav.login}
+                </Link>
+                <MagneticButton>
+                  <Link to="/signup">
+                    <Button variant="primary" className="min-h-[44px] px-4 text-sm">
+                      {s.auth.signupBtn}
+                    </Button>
+                  </Link>
+                </MagneticButton>
+              </>
+            ) : (
+              <>
+                <Link
+                  to="/settings"
+                  className="hidden sm:inline-flex min-h-[44px] items-center px-3 rounded-full border border-border bg-surface text-sm font-medium text-ink hover:border-ink/40"
+                >
+                  {s.nav.settings}
+                </Link>
+                <MagneticButton>
+                  <Link to="/chat">
+                    <Button variant="primary" className="min-h-[44px] px-4 text-sm">
+                      {s.nav.chat}
+                    </Button>
+                  </Link>
+                </MagneticButton>
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  title={s.nav.logout}
+                  aria-label={s.nav.logout}
+                  className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-full border border-border bg-surface text-danger hover:border-danger/50 transition-colors"
+                >
+                  <LogOut className="w-4 h-4" />
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-5 sm:px-8 pt-6 pb-20 space-y-20">
-        {/* Scroll-linked Hero + How it Works container sharing ONE Canvas */}
+      <main className="max-w-5xl mx-auto px-5 sm:px-8 pt-8 pb-20 space-y-20 relative z-10">
+        {/* Scroll-linked Hero + Interactive First 3D Element */}
         <div ref={scrollRegionRef} className="space-y-20">
-          {/* Hero */}
-          <section className="relative text-center flex flex-col items-center pt-4">
+          <section className="relative text-center flex flex-col items-center pt-2">
             {/* 14-script Speak word ticker */}
-            <div className="mb-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-border text-sm relative z-10">
+            <div className="mb-3 inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-surface border border-border text-sm">
               <span className="text-xs text-muted uppercase tracking-wider">
                 {currentTickerLang.englishName}
               </span>
@@ -218,7 +361,7 @@ export default function LandingPage({ user }) {
               </span>
             </div>
 
-            <h1 className="font-display uppercase text-4xl sm:text-6xl md:text-7xl tracking-tight text-ink leading-[1.05] relative z-10">
+            <h1 className="font-display uppercase text-4xl sm:text-6xl md:text-7xl tracking-tight text-ink leading-[1.05]">
               <motion.span
                 key={currentTickerLang.code}
                 dir={currentTickerLang.dir}
@@ -242,29 +385,42 @@ export default function LandingPage({ user }) {
               ))}
             </h1>
 
-            <p className="mt-5 max-w-xl text-base sm:text-lg text-ink/80 leading-relaxed relative z-10">
+            <p className="mt-5 max-w-xl text-base sm:text-lg text-ink/80 leading-relaxed">
               {s.landing.subline}
             </p>
 
-            {/* Full-width 3D Orb Canvas (or 2D fallback on low-spec/reduced-motion) */}
-            <div className="mt-8 mb-4 w-full max-w-2xl h-[260px] sm:h-[320px] flex items-center justify-center relative">
-              {is3DCapable ? (
-                <Suspense fallback={<Orb variant="hero" />}>
-                  <LandingCanvas scrollProgressRef={scrollProgressRef} />
-                </Suspense>
-              ) : (
-                <Orb variant="hero" />
-              )}
-            </div>
+            {/* First 3D Element on Dashboard: Tapping launches Chat */}
+            <button
+              type="button"
+              onClick={() => navigate('/chat')}
+              onPointerEnter={() => setHeroHovered(true)}
+              onPointerLeave={() => setHeroHovered(false)}
+              aria-label="Launch voice chat assistant"
+              className="group mt-6 mb-2 w-full max-w-lg h-[260px] sm:h-[310px] rounded-card relative flex flex-col items-center justify-center cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-ink"
+            >
+              <div className="w-full h-full">
+                {is3DCapable ? (
+                  <Suspense fallback={<Orb variant="hero" />}>
+                    <HeroOrbView scrollProgressRef={scrollProgressRef} hovered={heroHovered} />
+                  </Suspense>
+                ) : (
+                  <Orb variant="hero" />
+                )}
+              </div>
+              <span className="mt-1 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-surface border border-border text-xs font-semibold text-ink shadow-sm group-hover:border-ink group-hover:bg-ink group-hover:text-surface transition-colors">
+                <Mic className="w-3.5 h-3.5 text-accent group-hover:text-surface" />
+                {s.landing.ctaBtn}
+              </span>
+            </button>
 
-            {/* Thin 1px connector lines with node dots */}
-            <div className="w-full max-w-xl pt-2">
-              <div className="h-6 w-px bg-border mx-auto" />
+            {/* Connector nodes */}
+            <div className="w-full max-w-xl pt-3">
+              <div className="h-5 w-px bg-border mx-auto" />
               <div className="h-px bg-border w-3/4 mx-auto" />
               <div className="grid grid-cols-4 gap-2">
                 {nodeLabels.map((label) => (
                   <div key={label} className="flex flex-col items-center">
-                    <div className="h-5 w-px bg-border" />
+                    <div className="h-4 w-px bg-border" />
                     <span className="w-2 h-2 rounded-full bg-ink border border-surface" />
                     <span className="mt-2 text-xs sm:text-sm font-medium text-ink">{label}</span>
                   </div>
@@ -273,7 +429,7 @@ export default function LandingPage({ user }) {
             </div>
           </section>
 
-          {/* Stat strip with count-up */}
+          {/* Stat strip */}
           <section>
             <Card className="p-6 sm:p-8">
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-8 divide-y sm:divide-y-0 sm:divide-x divide-border text-center">
@@ -296,12 +452,135 @@ export default function LandingPage({ user }) {
             </Card>
           </section>
 
-          {/* Sticky How it works driven by useScroll + 3D tilt cards */}
-          <section id="how-it-works" className="space-y-10 sticky top-6">
-            <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight max-w-2xl text-start">
-              <span className="text-ink">{s.landing.howTitleFirst} </span>
-              <span className="text-muted">{s.landing.howTitleMuted}</span>
-            </h2>
+          {/* Authenticated User Master Profile & Past Conversations Dashboard OR Citizen Guide */}
+          <section className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {user ? (
+              <>
+                <Card className="p-6 space-y-4 text-start">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <UserCheck className="w-5 h-5 text-accent" />
+                      <h2 className="text-xl font-bold text-ink">Master Profile Card</h2>
+                    </div>
+                    <Chip tone="muted">English only</Chip>
+                  </div>
+                  <p className="text-sm text-muted">
+                    Aggregates the latest confirmed details across all your conversations. Only fields needed for a chosen scheme are confirmed.
+                  </p>
+                  {profileRows.length === 0 ? (
+                    <p className="text-sm text-muted py-2">
+                      No saved profile fields yet. Start a voice chat to populate your reusable profile!
+                    </p>
+                  ) : (
+                    <div className="grid grid-cols-2 gap-2.5">
+                      {profileRows.slice(0, 8).map(([k, v]) => (
+                        <div key={k} className="rounded-[12px] border border-border bg-bg/50 px-3 py-2">
+                          <div className="text-[11px] text-muted">{getFieldLabel(lang, k)}</div>
+                          <div className="text-sm font-medium text-ink truncate">{String(v)}</div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  <Link to="/settings" className="inline-block">
+                    <Button variant="secondary" className="text-sm">
+                      {s.nav.settings}
+                    </Button>
+                  </Link>
+                </Card>
+
+                <Card className="p-6 space-y-4 text-start">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <History className="w-5 h-5 text-accent" />
+                      <h2 className="text-xl font-bold text-ink">Recent Chats & Drafts</h2>
+                    </div>
+                    <Link to="/chat" className="text-sm font-medium text-ink hover:text-accent">
+                      Open Chat
+                    </Link>
+                  </div>
+                  {recentConversations.length === 0 ? (
+                    <p className="text-sm text-muted py-2">
+                      Tap the 3D Orb above or click Launch to begin your first scheme application.
+                    </p>
+                  ) : (
+                    <ul className="space-y-2.5">
+                      {recentConversations.map((c) => (
+                        <li
+                          key={c._id}
+                          className="rounded-[14px] border border-border px-3.5 py-2.5 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="text-sm font-semibold text-ink truncate">
+                              {c.schemeName || c.title}
+                            </p>
+                            <p className="text-xs text-muted">
+                              {c.messageCount} messages · {c.stage}
+                            </p>
+                          </div>
+                          {c.draftId ? (
+                            <Link to={`/helper/${c.draftId}`}>
+                              <Button variant="secondary" className="px-3 text-xs min-h-[36px]">
+                                Helper <ArrowUpRight className="w-3.5 h-3.5" />
+                              </Button>
+                            </Link>
+                          ) : (
+                            <Link to="/chat">
+                              <Button variant="secondary" className="px-3 text-xs min-h-[36px]">
+                                Resume
+                              </Button>
+                            </Link>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </Card>
+              </>
+            ) : (
+              <>
+                <Card className="p-6 space-y-3 text-start">
+                  <div className="flex items-center gap-2 text-accent text-xs font-semibold uppercase tracking-wider">
+                    <Sparkles className="w-4 h-4" />
+                    <span>Built for Citizens & CSC Operators</span>
+                  </div>
+                  <h2 className="text-xl font-bold text-ink">Free Indian-Language Voice AI</h2>
+                  <p className="text-sm text-ink/80 leading-relaxed">
+                    Speak naturally in Hindi, Hinglish, Chhattisgarhi, Marathi, Tamil, Telugu, Bengali, Urdu, or any of 17 languages. Every conversation builds a reusable English-only profile card and saves scheme drafts automatically.
+                  </p>
+                </Card>
+                <Card className="p-6 space-y-3 text-start">
+                  <div className="flex items-center gap-2 text-success text-xs font-semibold uppercase tracking-wider">
+                    <ShieldCheck className="w-4 h-4" />
+                    <span>Safe & Deterministic Eligibility</span>
+                  </div>
+                  <h2 className="text-xl font-bold text-ink">Zero-Guessing Verification</h2>
+                  <p className="text-sm text-ink/80 leading-relaxed">
+                    Eligibility scoring uses deterministic rules (unknown fields never exclude you). Our Chrome Manifest V3 extension autofills official portals while strictly skipping CAPTCHA, OTP, passwords, and final submit buttons.
+                  </p>
+                </Card>
+              </>
+            )}
+          </section>
+
+          {/* Sticky How It Works + Section 3D Torus Knot */}
+          <section id="how-it-works" className="space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-8 text-start space-y-2">
+                <h2 className="text-3xl sm:text-4xl font-semibold tracking-tight leading-tight max-w-2xl">
+                  <span className="text-ink">{s.landing.howTitleFirst} </span>
+                  <span className="text-muted">{s.landing.howTitleMuted}</span>
+                </h2>
+              </div>
+              <div className="lg:col-span-4 h-44 flex items-center justify-center">
+                {is3DCapable ? (
+                  <Suspense fallback={<div className="w-28 h-28 rounded-full orb-gradient opacity-60 animate-orb-slow" />}>
+                    <StepsTorusView scrollProgressRef={scrollProgressRef} />
+                  </Suspense>
+                ) : (
+                  <div className="w-28 h-28 rounded-full orb-gradient opacity-60 animate-orb-slow" />
+                )}
+              </div>
+            </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
               {s.landing.steps.map((step, i) => (
@@ -311,16 +590,126 @@ export default function LandingPage({ user }) {
           </section>
         </div>
 
-        {/* Languages selector */}
-        <section id="languages" className="space-y-4 border-t border-border pt-8">
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-lg font-bold text-ink">{s.nav.languages}</span>
-            <span className="text-sm text-muted">{LANGUAGES.length} languages · 14 scripts</span>
+        {/* Seeded 10 Schemes Dashboard Directory + Section 3D Crystal */}
+        <section id="schemes" className="space-y-6 border-t border-border pt-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-8 space-y-3 text-start">
+              <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-accent">
+                <FileText className="w-4 h-4" />
+                <span>Seeded Government Schemes</span>
+              </div>
+              <h2 className="text-2xl sm:text-3xl font-bold text-ink">
+                10 Real Central & State Schemes Ready to Fill
+              </h2>
+              <p className="text-sm text-muted">
+                Browse criteria, income caps, required documents, and official portals before launching a voice session.
+              </p>
+
+              <div className="flex flex-wrap gap-2 pt-1">
+                {[
+                  { id: 'all', label: 'All (10)' },
+                  { id: 'farmers', label: 'Farmers' },
+                  { id: 'women', label: 'Women & Girls' },
+                  { id: 'students', label: 'Students' },
+                  { id: 'housing', label: 'Housing & Health' },
+                  { id: 'workers', label: 'Workers & Loans' }
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSchemeCategory(tab.id)}
+                    className={`min-h-[38px] px-3.5 rounded-full text-xs font-medium border transition-colors ${
+                      schemeCategory === tab.id
+                        ? 'bg-ink text-surface border-ink'
+                        : 'bg-surface text-ink border-border hover:border-ink/40'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-4 h-48 flex items-center justify-center">
+              {is3DCapable ? (
+                <Suspense fallback={<div className="w-32 h-32 rounded-2xl orb-gradient opacity-70 rotate-12" />}>
+                  <SchemesCrystalView />
+                </Suspense>
+              ) : (
+                <div className="w-28 h-28 rounded-2xl orb-gradient opacity-75 rotate-12" />
+              )}
+            </div>
           </div>
-          <LanguagePicker value={lang} onChange={setLang} uiLang={lang} />
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {filteredSchemes.map((sc) => (
+              <Card key={sc.id} className="p-5 flex flex-col justify-between text-start space-y-3">
+                <div className="space-y-1.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="text-base font-bold text-ink leading-snug">{sc.name}</h3>
+                    {sc.gender && <Chip tone="muted">{sc.gender}</Chip>}
+                  </div>
+                  <p className="text-xs text-muted">
+                    {sc.minAge || sc.maxAge ? `Age ${sc.minAge ?? 'any'}–${sc.maxAge ?? 'any'}` : 'All ages'}
+                    {sc.maxIncome ? ` · Max income ₹${sc.maxIncome.toLocaleString('en-IN')}` : ''}
+                    {sc.states?.length ? ` · ${sc.states.join(', ')}` : ' · Pan-India'}
+                  </p>
+                  {sc.requiredDocs?.length > 0 && (
+                    <p className="text-xs text-ink/80">
+                      Docs: {sc.requiredDocs.slice(0, 3).join(', ')}
+                    </p>
+                  )}
+                </div>
+
+                <div className="pt-2 border-t border-border flex items-center justify-between gap-2">
+                  <a
+                    href={sc.portalUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="text-xs text-muted hover:text-ink truncate inline-flex items-center gap-1"
+                  >
+                    {sc.portalUrl?.replace(/^https?:\/\//, '')}
+                    <ArrowUpRight className="w-3 h-3 shrink-0" />
+                  </a>
+                  <Link
+                    to="/chat"
+                    className="text-xs font-semibold text-accent hover:underline shrink-0"
+                  >
+                    Apply by Voice →
+                  </Link>
+                </div>
+              </Card>
+            ))}
+          </div>
         </section>
 
-        {/* Footer CTA Banner with orb gradient & magnetic button */}
+        {/* Languages & 14-Script Globe Section + Section 3D Polyhedron */}
+        <section id="languages" className="space-y-6 border-t border-border pt-10">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+            <div className="lg:col-span-8 space-y-2 text-start">
+              <div className="flex items-center gap-3">
+                <h2 className="text-2xl sm:text-3xl font-bold text-ink">{s.nav.languages}</h2>
+                <Chip tone="muted">{LANGUAGES.length} languages · 14 scripts</Chip>
+              </div>
+              <p className="text-sm text-muted">
+                Switching language updates the entire website, UI fonts, RTL layout (Urdu), and voice chat replies, while keeping saved profile and form cards cleanly stored in English.
+              </p>
+            </div>
+            <div className="lg:col-span-4 h-44 flex items-center justify-center">
+              {is3DCapable ? (
+                <Suspense fallback={<div className="w-28 h-28 rounded-full border-2 border-accent/50" />}>
+                  <GlobePolyView />
+                </Suspense>
+              ) : (
+                <div className="w-28 h-28 rounded-full border-2 border-accent/50" />
+              )}
+            </div>
+          </div>
+
+          <LanguagePicker value={lang} onChange={(next) => onLanguageChange?.(next)} uiLang={lang} />
+        </section>
+
+        {/* Footer CTA Banner */}
         <section>
           <div className="rounded-card orb-gradient p-8 sm:p-12 flex flex-col sm:flex-row items-center justify-between gap-6 text-surface shadow-card">
             <h2 className="text-2xl sm:text-4xl font-bold tracking-tight text-start">

@@ -102,6 +102,7 @@
     "missing": "Missing",
     "confirmYes": "Yes, correct",
     "confirmNo": "No, change it",
+    "confirmPrefill": "For {schemeName}, I found from your profile: {summary}. Is this information correct?",
     "openHelper": "Open Portal Helper",
     "quietError": "Awaaz saaf nahi aayi, kripya dobara bolein.",
     "lowConfidenceError": "Please speak clearly again, or type in the box below.",

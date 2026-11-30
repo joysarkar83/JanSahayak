@@ -4,6 +4,7 @@ import { SCHEMES_SEED } from '../seed/schemes.js';
 import {
   createInitialDialogueState,
   matchDeterministicCommand,
+  normalizeFieldToEnglish,
   parseIndianNumberWords,
   processDialogueTurn
 } from '../services/dialogue.js';
@@ -573,4 +574,88 @@ test('18. Meta-intents ("dobara bolo", "ruko") preserve state cleanly', async ()
   assert.equal(pauseRes.messageKey, 'chat.metaPaused');
   assert.equal(pauseRes.meta.pauseVoice, true);
   assert.equal(pauseRes.state.activeField, 'age');
+});
+
+test('19. Pre-filled profile asks confirmation ONLY for scheme-required fields and accepts "haan"', async () => {
+  const savedProfile = {
+    name: 'Ramesh',
+    state: 'Chhattisgarh',
+    occupation: 'farmer',
+    annual_income: 60000 // NOT required by PM-KISAN!
+  };
+  const initialState = createInitialDialogueState(savedProfile);
+
+  const res = await processDialogueTurn({
+    transcript: 'PM-KISAN',
+    state: { ...initialState, stage: 'ask_known' },
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+
+  assert.equal(res.state.stage, 'confirm_prefill');
+  const keysAsked = res.ui.prefillConfirm.fields.map((f) => f.key);
+  assert.deepEqual(keysAsked, ['name', 'state', 'occupation']);
+  assert.ok(!keysAsked.includes('annual_income'));
+
+  const confirmed = await processDialogueTurn({
+    transcript: 'haan',
+    state: res.state,
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+  assert.equal(confirmed.state.draftFields.name, 'Ramesh');
+  assert.equal(confirmed.state.draftFields.state, 'Chhattisgarh');
+  assert.equal(confirmed.state.draftFields.occupation, 'farmer');
+  assert.equal(confirmed.state.stage, 'slot_filling');
+  assert.equal(confirmed.state.activeField, 'age');
+});
+
+test('20. Rejecting/correcting pre-filled info updates both draftFields and User profile card in English', async () => {
+  const initialState = createInitialDialogueState({
+    name: 'Ramesh',
+    state: 'Chhattisgarh',
+    occupation: 'farmer'
+  });
+
+  const step1 = await processDialogueTurn({
+    transcript: 'PM-KISAN',
+    state: { ...initialState, stage: 'ask_known' },
+    schemes: SCHEMES_SEED,
+    parseTranscript: makeStubParser([])
+  });
+  assert.equal(step1.state.stage, 'confirm_prefill');
+
+  // Direct update during confirm_prefill updates profile + draft cleanly
+  const parseTranscript = makeStubParser([
+    ['Kiran', fullRes({ name: 'Kiran' }, 'correction')]
+  ]);
+  const step2 = await processDialogueTurn({
+    transcript: 'naam Kiran kar do',
+    state: step1.state,
+    schemes: SCHEMES_SEED,
+    parseTranscript
+  });
+
+  assert.equal(step2.state.profile.name, 'Kiran');
+  assert.equal(step2.state.draftFields.name, 'Kiran');
+  assert.equal(step2.state.stage, 'confirm_prefill');
+  assert.deepEqual(
+    step2.state.prefillConfirmQueue.map((f) => f.key),
+    ['state', 'occupation']
+  );
+
+  // Confirm remaining fields
+  const step3 = await processDialogueTurn({
+    transcript: 'yes',
+    state: step2.state,
+    schemes: SCHEMES_SEED,
+    parseTranscript
+  });
+  assert.equal(step3.state.stage, 'slot_filling');
+  assert.equal(step3.state.activeField, 'age');
+
+  // English-only field normalization test
+  assert.equal(normalizeFieldToEnglish('gender', 'महिला'), 'female');
+  assert.equal(normalizeFieldToEnglish('house_type', 'कच्चा'), 'kutcha');
+  assert.equal(normalizeFieldToEnglish('occupation', 'किसान'), 'farmer');
 });

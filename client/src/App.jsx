@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { useLanguageRuntime } from './i18n/index.js';
@@ -8,9 +8,17 @@ import LandingPage from './pages/LandingPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import SignupPage from './pages/SignupPage.jsx';
-import { apiRequest, getAuthToken, getSavedUser, setAuthToken, setSavedUser } from './utils/api.js';
+import {
+  apiRequest,
+  getAuthToken,
+  getGlobalLanguage,
+  getSavedUser,
+  setAuthToken,
+  setGlobalLanguage,
+  setSavedUser
+} from './utils/api.js';
 
-function AnimatedRoutes({ user, setUser, handleLogout }) {
+function AnimatedRoutes({ user, language, onLanguageChange, setUser, handleLogout }) {
   const location = useLocation();
 
   return (
@@ -23,22 +31,58 @@ function AnimatedRoutes({ user, setUser, handleLogout }) {
         transition={{ duration: 0.22, ease: 'easeOut' }}
       >
         <Routes location={location}>
-          <Route path="/" element={<LandingPage user={user} />} />
+          <Route
+            path="/"
+            element={
+              <LandingPage
+                user={user}
+                language={language}
+                onLanguageChange={onLanguageChange}
+                onLogout={handleLogout}
+              />
+            }
+          />
           <Route
             path="/login"
-            element={user ? <Navigate to="/chat" replace /> : <LoginPage onAuthSuccess={setUser} />}
+            element={
+              user ? (
+                <Navigate to="/chat" replace />
+              ) : (
+                <LoginPage
+                  language={language}
+                  onLanguageChange={onLanguageChange}
+                  onAuthSuccess={setUser}
+                />
+              )
+            }
           />
           <Route
             path="/signup"
-            element={user ? <Navigate to="/chat" replace /> : <SignupPage onAuthSuccess={setUser} />}
+            element={
+              user ? (
+                <Navigate to="/chat" replace />
+              ) : (
+                <SignupPage
+                  language={language}
+                  onLanguageChange={onLanguageChange}
+                  onAuthSuccess={setUser}
+                />
+              )
+            }
           />
           <Route
             path="/chat"
             element={
               user ? (
-                <ChatPage user={user} onUserUpdate={setUser} onLogout={handleLogout} />
+                <ChatPage
+                  user={user}
+                  language={language}
+                  onLanguageChange={onLanguageChange}
+                  onUserUpdate={setUser}
+                  onLogout={handleLogout}
+                />
               ) : (
-                <Navigate to="/login" replace />
+                <Navigate to="/login?next=/chat" replace />
               )
             }
           />
@@ -46,16 +90,31 @@ function AnimatedRoutes({ user, setUser, handleLogout }) {
             path="/settings"
             element={
               user ? (
-                <SettingsPage user={user} onUserUpdate={setUser} onLogout={handleLogout} />
+                <SettingsPage
+                  user={user}
+                  language={language}
+                  onLanguageChange={onLanguageChange}
+                  onUserUpdate={setUser}
+                  onLogout={handleLogout}
+                />
               ) : (
-                <Navigate to="/login" replace />
+                <Navigate to="/login?next=/settings" replace />
               )
             }
           />
           <Route
             path="/helper/:draftId"
             element={
-              user ? <HelperPage user={user} onLogout={handleLogout} /> : <Navigate to="/login" replace />
+              user ? (
+                <HelperPage
+                  user={user}
+                  language={language}
+                  onLanguageChange={onLanguageChange}
+                  onLogout={handleLogout}
+                />
+              ) : (
+                <Navigate to="/login" replace />
+              )
             }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
@@ -67,9 +126,18 @@ function AnimatedRoutes({ user, setUser, handleLogout }) {
 
 export default function App() {
   const [user, setUser] = useState(() => getSavedUser());
+  const [language, setLanguage] = useState(() => getGlobalLanguage(getSavedUser()));
   const [checking, setChecking] = useState(() => Boolean(getAuthToken()));
 
-  useLanguageRuntime(user?.language || 'hinglish');
+  useLanguageRuntime(language);
+
+  useEffect(() => {
+    const onLangEvent = (e) => {
+      if (e?.detail) setLanguage(e.detail);
+    };
+    window.addEventListener('js:langchange', onLangEvent);
+    return () => window.removeEventListener('js:langchange', onLangEvent);
+  }, []);
 
   useEffect(() => {
     const token = getAuthToken();
@@ -81,6 +149,10 @@ export default function App() {
       .then((data) => {
         setUser(data.user);
         setSavedUser(data.user);
+        if (data.user?.language) {
+          const norm = setGlobalLanguage(data.user.language);
+          setLanguage(norm);
+        }
       })
       .catch(() => {
         setAuthToken(null);
@@ -89,6 +161,27 @@ export default function App() {
       })
       .finally(() => setChecking(false));
   }, []);
+
+  const handleGlobalLanguageChange = useCallback(
+    async (nextLang) => {
+      const normalized = setGlobalLanguage(nextLang);
+      setLanguage(normalized);
+      if (user) {
+        const updatedUser = { ...user, language: normalized };
+        setUser(updatedUser);
+        setSavedUser(updatedUser);
+        try {
+          await apiRequest('/api/auth/profile', {
+            method: 'PUT',
+            body: JSON.stringify({ language: normalized })
+          });
+        } catch {
+          // persisted locally
+        }
+      }
+    },
+    [user]
+  );
 
   function handleLogout() {
     setAuthToken(null);
@@ -107,7 +200,13 @@ export default function App() {
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
-        <AnimatedRoutes user={user} setUser={setUser} handleLogout={handleLogout} />
+        <AnimatedRoutes
+          user={user}
+          language={language}
+          onLanguageChange={handleGlobalLanguageChange}
+          setUser={setUser}
+          handleLogout={handleLogout}
+        />
       </BrowserRouter>
     </MotionConfig>
   );

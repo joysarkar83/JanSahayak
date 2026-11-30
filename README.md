@@ -4,21 +4,21 @@ Voice-first web application and Chrome extension that helps Indian citizens appl
 
 ## Project Layout
 
-- `/client` — React 18 + Vite + Tailwind + react-router + Framer Motion frontend (`/` landing page with Three.js audio-reactive orb & 14-script ticker, `/chat` hands-free voice assistant, `/settings`, `/helper/:draftId`, `/login`, `/signup`).
-  - **14-script i18n & Self-Hosted Fonts**: English (`en`), Hinglish (`hinglish`), Hindi (`hi`), Marathi (`mr`), Chhattisgarhi (`hne`), Bengali (`bn`), Assamese (`as`), Gujarati (`gu`), Punjabi (`pa`), Kannada (`kn`), Malayalam (`ml`), Manipuri (`mni`), Odia (`or`), Santali (`sat`), Urdu (`ur`, full RTL layout), Telugu (`te`), and Tamil (`ta`). Fonts (`@fontsource/noto-sans-*`, `@fontsource/noto-nastaliq-urdu`) load dynamically per selected script.
+- `/client` — React 18 + Vite + Tailwind + react-router + Framer Motion frontend (`/` interactive dashboard with shared single-`<Canvas>` multi-`<View>` Three.js 3D components per section, `/chat` hands-free voice assistant with conversation history & Master Profile Card, `/settings`, `/helper/:draftId`, `/login`, `/signup`).
+  - **14-Script i18n & Global Language Sync**: English (`en`), Hinglish (`hinglish`), Hindi (`hi`), Marathi (`mr`), Chhattisgarhi (`hne`), Bengali (`bn`), Assamese (`as`), Gujarati (`gu`), Punjabi (`pa`), Kannada (`kn`), Malayalam (`ml`), Manipuri (`mni`), Odia (`or`), Santali (`sat`), Urdu (`ur`, full RTL layout), Telugu (`te`), and Tamil (`ta`). Selecting a language from the navbar dropdown updates the entire website, Noto script fonts, RTL/LTR direction, and chat turns immediately, while stored user profile and form draft cards remain normalized in **English only**.
   - **Translation Note**: `en`, `hi`, and `hinglish` are hand-written. All other language files generated via `scripts/translate-i18n.mjs` are **machine-translated and require native speaker review**.
-  - **Voice Input & Output**: `AudioWorklet` (16 kHz mono 16-bit PCM WAV) with client-side noise-floor VAD, Wispr Flow WebSocket streaming, silent browser `SpeechRecognition` backup, WebAudio sentence-prefetch TTS via backend Sarvam Bulbul v3 (`hi`, `hinglish`, `hne`, `bn`, `ta`, `te`, `gu`, `kn`, `ml`, `mr`, `pa`, `or`, `en`), and safe language-matched browser `speechSynthesis` (or text-only chip) for `as`, `mni`, `sat`, `ur`.
-  - **3D & Motion**: Lazy-loaded Three.js shader orb (`three@0.170.0`, `@react-three/fiber@8.18.0`, `@react-three/drei@9.122.0`) gated by `use3DCapable` (falls back cleanly to 2D CSS orb when `hardwareConcurrency <= 4`, `deviceMemory <= 2`, no WebGL, or `prefers-reduced-motion: reduce`).
-- `/server` — Node 20 + Express + Mongoose + JWT auth backend, Wispr Flow client-token minting (`POST /api/voice/token`), Sarvam Bulbul v3 TTS proxy with memory LRU + `server/.cache/tts/` disk cache (`POST /api/tts`), server-side dialogue state machine (`POST /api/chat/turn`), Sahayak persona reply composer (`server/services/persona.js`) with grounded Q&A and 2.5s timeout fallback, strict-JSON LLM parsing (`POST /api/chat/parse`), deterministic eligibility matching (`POST /api/schemes/match`), and draft persistence (`/api/drafts`).
+  - **Free Indian-Language Voice Input & Output**: `AudioWorklet` (16 kHz mono 16-bit PCM WAV) with client-side noise-floor VAD posts utterances to `POST /api/voice/transcribe` (Sarvam AI `saaras:v3` → Groq Whisper free tier → Google Gemini audio multimodal free tier) with automatic browser `SpeechRecognition` fallback. Output uses WebAudio sentence-prefetch TTS via backend Sarvam Bulbul v3 (`hi`, `hinglish`, `hne`, `bn`, `ta`, `te`, `gu`, `kn`, `ml`, `mr`, `pa`, `or`, `en`) and safe exact-language browser voices (or text-only chip) for `as`, `mni`, `sat`, `ur`.
+  - **Smart Pre-Fill Confirmation & Conversation History**: Every conversation persists to MongoDB along with its formed `Draft`, while `User.profile` accumulates the latest verified English details across all conversations. When selecting a scheme, JanSahayak asks confirmation **only** for pre-saved profile fields required by that scheme; any corrections immediately update both the draft and the Master Profile Card.
+  - **3D & Motion**: Shared WebGL `<Canvas>` + `@react-three/drei` `<View>` renders the tappable Hero 3D Orb (which launches `/chat`), Schemes Crystal, How-It-Works Torus Knot, and 14-Script Polyhedron Globe, gated by `use3DCapable` (clean 2D fallback when `hardwareConcurrency <= 4`, `deviceMemory <= 2`, no WebGL, or `prefers-reduced-motion: reduce`).
+- `/server` — Node 20 + Express + Mongoose + JWT auth backend: free Indian STT (`POST /api/voice/transcribe`), conversation & draft history (`GET/POST /api/conversations`), Sarvam Bulbul v3 TTS proxy with memory LRU + `server/.cache/tts/` cache (`POST /api/tts`), server-side dialogue state machine (`POST /api/chat/turn`, `POST /api/chat/reprompt`), Sahayak persona composer (`server/services/persona.js`), deterministic eligibility matching (`POST /api/schemes/match`), and draft persistence (`/api/drafts`).
 - `/extension` — Chrome Manifest V3 extension (plain JS) with scored field matching, `all_frames` iframe support, React/Angular controlled input support, fuzzy `<select>` matching, Hindi + English `fieldMap.json`, `"pincode"` support, orange unmatched outlines, and an on-page status banner.
 
 ## Prerequisites
 
 - **Node.js 20+**
 - **MongoDB** running locally (`mongodb://127.0.0.1:27017/jansahayak`) or on MongoDB Atlas
-- **LLM API key & model** (`LLM_API_KEY`, `LLM_MODEL`)
-- **Sarvam AI API key** (`SARVAM_API_KEY`, `SARVAM_TTS_MODEL=bulbul:v3`, `SARVAM_SPEAKER=priya`)
-- **Wispr Flow API key** (`WISPR_API_KEY`, optional — if omitted or unreachable, the voice layer silently falls back to browser `SpeechRecognition`)
+- **LLM API key & model** (`LLM_API_KEY`, `LLM_MODEL` — e.g. free Google AI Studio Gemini key; also powers free audio STT fallback)
+- **Sarvam AI API key** (`SARVAM_API_KEY`, `SARVAM_TTS_MODEL=bulbul:v3`, `SARVAM_SPEAKER=priya` — optional; free starter credits cover `saaras:v3` STT & Bulbul v3 TTS)
 
 ## Setup & Run Steps
 
@@ -30,28 +30,21 @@ Copy `.env.example` to `.env` in the project root:
 cp .env.example .env
 ```
 
-Fill in `MONGODB_URI`, `JWT_SECRET`, `LLM_API_KEY`, `LLM_MODEL`, `SARVAM_API_KEY`, `SARVAM_TTS_MODEL`, `SARVAM_SPEAKER`, and `WISPR_API_KEY`.
+Fill in `MONGODB_URI`, `JWT_SECRET`, `LLM_API_KEY`, `LLM_MODEL`, and optionally `SARVAM_API_KEY` / `GROQ_API_KEY`.
 
-### 2. Regenerate Machine-Translated i18n Bundles (Optional)
-
-```bash
-node scripts/translate-i18n.mjs          # generates missing languages
-node scripts/translate-i18n.mjs --force  # overwrites existing machine-translated files
-```
-
-### 3. Run Automated Tests & Start the Backend (`/server`)
+### 2. Run Automated Tests & Start the Backend (`/server`)
 
 ```bash
 cd server
 npm install
-npm test       # Runs dialogue, extension, and persona validator tests via node:test
+npm test       # Runs 28 dialogue, prefill confirmation, extension, and persona tests
 npm run seed   # Optional: schemes are also auto-seeded on server start
 npm run dev
 ```
 
 The server starts on `http://localhost:5000`.
 
-### 4. Build or Start the Frontend (`/client`)
+### 3. Build or Start the Frontend (`/client`)
 
 ```bash
 cd client
@@ -62,7 +55,7 @@ npm run dev
 
 Open **`http://localhost:5173`** in **Chrome** or **Edge** (microphone access requires `localhost` or HTTPS).
 
-### 5. Load the Chrome Extension (`/extension`)
+### 4. Load the Chrome Extension (`/extension`)
 
 1. Open `chrome://extensions/` in Chrome.
 2. Enable **Developer mode** (top right).

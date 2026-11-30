@@ -1,10 +1,11 @@
 import express from 'express';
 import { resolveFallbackStrings } from '../i18n/serverStrings.js';
 import { requireAuth } from '../middleware/auth.js';
+import Conversation from '../models/Conversation.js';
 import Draft from '../models/Draft.js';
 import Scheme from '../models/Scheme.js';
 import User from '../models/User.js';
-import { processDialogueTurn } from '../services/dialogue.js';
+import { createInitialDialogueState, normalizeFieldToEnglish, processDialogueTurn } from '../services/dialogue.js';
 import { callLLMJson } from '../services/llm.js';
 import { composeReply } from '../services/persona.js';
 import { fuzzyMatchScheme } from '../services/schemeMatcher.js';
@@ -50,14 +51,14 @@ function sanitizeParsedResponse(raw) {
       const cleaned = typeof val === 'string' ? Number(val.replace(/,/g, '').trim()) : Number(val);
       fields[key] = Number.isFinite(cleaned) ? cleaned : null;
     } else {
-      fields[key] = String(val).trim();
+      fields[key] = normalizeFieldToEnglish(key, String(val).trim());
     }
   }
 
   if (src.extra && typeof src.extra === 'object' && !Array.isArray(src.extra)) {
     for (const [k, v] of Object.entries(src.extra)) {
       if (v !== undefined && v !== null && v !== '') {
-        fields.extra[k] = v;
+        fields.extra[k] = normalizeFieldToEnglish(k, v);
       }
     }
   }
@@ -124,6 +125,7 @@ Normalize canonical fields when present:
 - Core fields go in top-level fields: name, age, gender, state, district, occupation, annual_income, land_acres, category.
 - Scheme-specific fields (like aadhaar_last4, bank_account, ifsc, ration_card_number, family_members, house_type, guardian_name, birth_certificate_no, marital_status, husband_name, business_type, loan_amount, institution_name, course_name, pension_amount, nominee_name, trade_name) go inside fields.extra.
 - If activeField is provided and the user gives a direct answer for that field, map it to that field (top-level if core, else fields.extra[activeField]).
+- ALWAYS translate/transliterate ALL extracted field values into English (Latin script) so stored cards contain English-only values.
 - NEVER invent or guess values that the user did not say. Unmentioned fields MUST be null.
 
 Available schemes:
@@ -193,21 +195,31 @@ Return STRICT JSON with exact structure:
 
 router.post('/turn', requireAuth, async (req, res) => {
   try {
-    const { transcript = '', state = null, language: reqLang = null, history: clientHistory = null } = req.body || {};
-    const [schemes, currentUser] = await Promise.all([
+    const {
+      transcript = '',
+      state = null,
+      conversationId = null,
+      language: reqLang = null,
+      history: clientHistory = null,
+      fromVoice = false
+    } = req.body || {};
+
+    const [schemes, currentUser, existingConv] = await Promise.all([
       Scheme.find({}).lean(),
-      User.findById(req.userId).lean()
+      User.findById(req.userId).lean(),
+      conversationId ? Conversation.findOne({ _id: conversationId, userId: req.userId }) : Promise.resolve(null)
     ]);
 
-    const userLang = reqLang || currentUser?.language || 'hinglish';
+    const userLang = reqLang || existingConv?.language || currentUser?.language || 'hinglish';
+    const baseState = state || existingConv?.dialogueState || createInitialDialogueState(currentUser?.profile);
 
     const turnResult = await processDialogueTurn({
       transcript,
-      state,
+      state: baseState,
       schemes
     });
 
-    // Sync confirmed profile and draft to MongoDB
+    // Sync latest profile values across all conversations to Master User.profile
     const nextState = turnResult.state;
     if (nextState?.profile) {
       await User.findByIdAndUpdate(req.userId, {
@@ -217,8 +229,12 @@ router.post('/turn', requireAuth, async (req, res) => {
 
     if (nextState?.selectedSchemeId) {
       let draft = null;
-      if (nextState.draftId && nextState.draftId !== 'local') {
-        draft = await Draft.findOne({ _id: nextState.draftId, userId: req.userId });
+      const targetDraftId = nextState.draftId && nextState.draftId !== 'local'
+        ? nextState.draftId
+        : existingConv?.draftId;
+
+      if (targetDraftId) {
+        draft = await Draft.findOne({ _id: targetDraftId, userId: req.userId });
       }
       if (draft) {
         draft.schemeId = nextState.selectedSchemeId;
@@ -245,8 +261,8 @@ router.post('/turn', requireAuth, async (req, res) => {
 
     const priorHistory = Array.isArray(clientHistory)
       ? clientHistory
-      : Array.isArray(state?.history)
-        ? state.history
+      : Array.isArray(baseState?.history)
+        ? baseState.history
         : [];
     const recentHistory = priorHistory.slice(-8);
 
@@ -286,14 +302,89 @@ router.post('/turn', requireAuth, async (req, res) => {
       fallbackSpeech
     });
 
+    const cleanUserText = String(transcript || '').trim();
     nextState.history = [
       ...recentHistory,
-      { role: 'user', text: String(transcript).trim() },
+      ...(cleanUserText ? [{ role: 'user', text: cleanUserText }] : []),
       { role: 'assistant', text: composed.display }
     ].slice(-8);
 
+    // Persist Conversation document + linked Draft
+    let convDoc = existingConv;
+    const nowId = Date.now();
+    const userMsgEntry = cleanUserText
+      ? {
+          id: `u-${nowId}-${Math.random().toString(36).slice(2, 5)}`,
+          role: 'user',
+          text: cleanUserText,
+          fromVoice: Boolean(fromVoice)
+        }
+      : null;
+
+    const assistantMsgEntry = {
+      id: `a-${nowId}-${Math.random().toString(36).slice(2, 5)}`,
+      role: 'assistant',
+      text: composed.display,
+      speechText: composed.speech,
+      messageKey: turnResult.messageKey,
+      params: turnResult.params || {},
+      ui: turnResult.ui || {},
+      draftId: nextState.draftId || null
+    };
+
+    const nextTitle =
+      nextState.selectedScheme?.name ||
+      (convDoc?.title && convDoc.title !== 'New Conversation'
+        ? convDoc.title
+        : cleanUserText.slice(0, 44) || 'New Conversation');
+
+    if (!convDoc) {
+      const { display: greetDisplay, speech: greetSpeech } = resolveFallbackStrings(
+        userLang,
+        'chat.initialPrompt',
+        {}
+      );
+      convDoc = await Conversation.create({
+        userId: req.userId,
+        title: nextTitle,
+        language: userLang,
+        schemeId: nextState.selectedSchemeId || null,
+        schemeName: nextState.selectedScheme?.name || null,
+        draftId: nextState.draftId && nextState.draftId !== 'local' ? nextState.draftId : null,
+        stage: nextState.stage,
+        messages: [
+          {
+            id: `greeting-${nowId - 1}`,
+            role: 'assistant',
+            text: greetDisplay,
+            speechText: greetSpeech,
+            messageKey: 'chat.initialPrompt',
+            params: {}
+          },
+          ...(userMsgEntry ? [userMsgEntry] : []),
+          assistantMsgEntry
+        ],
+        dialogueState: nextState
+      });
+    } else {
+      if (userMsgEntry) convDoc.messages.push(userMsgEntry);
+      convDoc.messages.push(assistantMsgEntry);
+      convDoc.title = nextTitle;
+      convDoc.language = userLang;
+      convDoc.schemeId = nextState.selectedSchemeId || convDoc.schemeId;
+      convDoc.schemeName = nextState.selectedScheme?.name || convDoc.schemeName;
+      if (nextState.draftId && nextState.draftId !== 'local') {
+        convDoc.draftId = nextState.draftId;
+      }
+      convDoc.stage = nextState.stage;
+      convDoc.dialogueState = nextState;
+      convDoc.markModified('dialogueState');
+      await convDoc.save();
+    }
+
     return res.json({
       ...turnResult,
+      conversationId: String(convDoc._id),
       display: composed.display,
       speech: composed.speech,
       pauseVoice: Boolean(turnResult.meta?.pauseVoice)
@@ -301,6 +392,31 @@ router.post('/turn', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Turn route error:', err);
     return res.status(500).json({ error: err.message || 'Failed to process chat turn' });
+  }
+});
+
+/**
+ * POST /api/chat/reprompt
+ * Re-localize / re-compose the current assistant prompt when user switches website language.
+ */
+router.post('/reprompt', requireAuth, async (req, res) => {
+  try {
+    const { state = null, conversationId = null, language = 'hinglish' } = req.body || {};
+    const msgKey = state?.lastResponse?.messageKey || 'chat.initialPrompt';
+    const params = state?.lastResponse?.params || {};
+
+    const { display, speech } = resolveFallbackStrings(language, msgKey, params);
+
+    if (conversationId) {
+      await Conversation.findOneAndUpdate(
+        { _id: conversationId, userId: req.userId },
+        { $set: { language } }
+      );
+    }
+
+    return res.json({ display, speech, messageKey: msgKey, params });
+  } catch (err) {
+    return res.status(500).json({ error: err.message || 'Failed to reprompt' });
   }
 });
 

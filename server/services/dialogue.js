@@ -6,6 +6,7 @@ export const STAGES = [
   'ask_known',
   'discovery',
   'choose_scheme',
+  'confirm_prefill',
   'slot_filling',
   'confirm_risky',
   'read_back',
@@ -361,21 +362,87 @@ export function parseIndianNumberWords(text) {
   return null;
 }
 
+export function normalizeFieldToEnglish(key, rawValue) {
+  if (rawValue === undefined || rawValue === null) return null;
+  if (typeof rawValue === 'number') return rawValue;
+  const s = String(rawValue).trim();
+  if (!s) return null;
+  const low = s.toLowerCase();
+
+  if (key === 'gender') {
+    if (/^(female|mahila|aurat|stree|ladki|f|महिला|स्त्री|औरत|பெண்|মহিলা|عورت|خاتون)$/i.test(low)) return 'female';
+    if (/^(male|purush|mard|ladka|m|पुरुष|मर्द|लड़का|ஆண்|পুরুষ|مرد)$/i.test(low)) return 'male';
+    if (/^(other|anya|अन्य|ترانسجینڈر)$/i.test(low)) return 'other';
+  }
+  if (key === 'house_type') {
+    if (/(kutcha|kachcha|kaccha|कच्चा)/i.test(low)) return 'kutcha';
+    if (/(pucca|pakka|pukka|पक्का)/i.test(low)) return 'pucca';
+  }
+  if (key === 'marital_status') {
+    if (/(widow|vidhwa|विधवा)/i.test(low)) return 'widow';
+    if (/(unmarried|single|avivahit|अविवाहित)/i.test(low)) return 'unmarried';
+    if (/(married|vivahit|shadi|विवाहित)/i.test(low)) return 'married';
+  }
+  if (key === 'occupation') {
+    if (/^(kisan|kheti|farmer|krishi|किसान|खेती|कृषक)$/i.test(low)) return 'farmer';
+    if (/^(majdoor|mazdoor|labour|daily[- ]?wage|मजदूर|श्रमिक)$/i.test(low)) return 'daily-wage worker';
+    if (/^(student|vidyarthi|chhatra|छात्र|छात्रा|विद्यार्थी)$/i.test(low)) return 'student';
+    if (/^(darzi|tailor|दर्ज़ी|दर्जी)$/i.test(low)) return 'tailor';
+    if (/^(badhai|carpenter|बढ़ई)$/i.test(low)) return 'carpenter';
+    if (/^(lohar|blacksmith|लोहार)$/i.test(low)) return 'blacksmith';
+    if (/^(kumhar|potter|कुम्हार)$/i.test(low)) return 'potter';
+  }
+  if (key === 'category') {
+    if (/^(general|gen|samanya|सामान्य)$/i.test(low)) return 'General';
+    if (/^(obc|अन्य पिछड़ा)$/i.test(low)) return 'OBC';
+    if (/^(sc|अनुसूचित जाति)$/i.test(low)) return 'SC';
+    if (/^(st|अनुसूचित जनजाति)$/i.test(low)) return 'ST';
+    if (/^(ews)$/i.test(low)) return 'EWS';
+  }
+  return s;
+}
+
+function getProfileValue(profile = {}, key) {
+  if (CORE_PROFILE_KEYS.has(key)) {
+    const v = profile?.[key];
+    return v !== undefined && v !== null && v !== '' ? v : null;
+  }
+  const v = profile?.extra?.[key];
+  return v !== undefined && v !== null && v !== '' ? v : null;
+}
+
+function collectNonEmptyProfileKeys(profile = {}) {
+  const keys = [];
+  for (const k of CORE_PROFILE_KEYS) {
+    if (getProfileValue(profile, k) !== null) keys.push(k);
+  }
+  if (profile?.extra && typeof profile.extra === 'object') {
+    for (const [k, v] of Object.entries(profile.extra)) {
+      if (v !== undefined && v !== null && v !== '') keys.push(k);
+    }
+  }
+  return keys;
+}
+
 export function createInitialDialogueState(profile = {}) {
+  const normalizedProfile = {
+    name: profile?.name ?? null,
+    age: profile?.age ?? null,
+    gender: profile?.gender ?? null,
+    state: profile?.state ?? null,
+    district: profile?.district ?? null,
+    occupation: profile?.occupation ?? null,
+    annual_income: profile?.annual_income ?? null,
+    land_acres: profile?.land_acres ?? null,
+    category: profile?.category ?? null,
+    extra: { ...(profile?.extra || {}) }
+  };
+
   return {
     stage: 'greeting',
-    profile: {
-      name: profile?.name ?? null,
-      age: profile?.age ?? null,
-      gender: profile?.gender ?? null,
-      state: profile?.state ?? null,
-      district: profile?.district ?? null,
-      occupation: profile?.occupation ?? null,
-      annual_income: profile?.annual_income ?? null,
-      land_acres: profile?.land_acres ?? null,
-      category: profile?.category ?? null,
-      extra: { ...(profile?.extra || {}) }
-    },
+    profile: normalizedProfile,
+    prefilledProfileKeys: collectNonEmptyProfileKeys(normalizedProfile),
+    prefillConfirmQueue: [],
     selectedSchemeId: null,
     selectedScheme: null,
     matchedSchemes: [],
@@ -404,7 +471,8 @@ export function mergeProfileFields(currentProfile = {}, updates = {}) {
     extra: { ...(currentProfile?.extra || {}) }
   };
 
-  for (const [k, v] of Object.entries(updates)) {
+  for (const [k, rawVal] of Object.entries(updates)) {
+    const v = normalizeFieldToEnglish(k, rawVal);
     if (v === undefined || v === null || v === '') continue;
     if (CORE_PROFILE_KEYS.has(k)) {
       next[k] = v;
@@ -460,15 +528,17 @@ function buildProfileCard(scheme, draftFields, pendingFields) {
 
 function extractFlatFields(parsedFields = {}) {
   const out = {};
-  for (const [k, v] of Object.entries(parsedFields)) {
+  for (const [k, rawV] of Object.entries(parsedFields)) {
     if (k === 'extra') continue;
+    const v = normalizeFieldToEnglish(k, rawV);
     if (v !== undefined && v !== null && v !== '') {
       out[k] = v;
     }
   }
   if (parsedFields.extra && typeof parsedFields.extra === 'object') {
-    for (const [k, v] of Object.entries(parsedFields.extra)) {
+    for (const [k, rawV] of Object.entries(parsedFields.extra)) {
       if (k === 'option_index') continue;
+      const v = normalizeFieldToEnglish(k, rawV);
       if (v !== undefined && v !== null && v !== '') {
         out[k] = v;
       }
@@ -511,6 +581,7 @@ Normalize canonical fields when present:
 - Core fields go in top-level fields: name, age, gender, state, district, occupation, annual_income, land_acres, category.
 - Scheme-specific fields go inside fields.extra (aadhaar_last4, bank_account, ifsc, ration_card_number, family_members, house_type, guardian_name, birth_certificate_no, marital_status, husband_name, business_type, loan_amount, institution_name, course_name, pension_amount, nominee_name, trade_name).
 - If activeField is provided and user answers directly for that field, map it to that field.
+- ALWAYS translate/transliterate ALL extracted field values into English (Latin script / standard English terms) regardless of the user's input language or script (e.g. "रमेश" -> "Ramesh", "महिला" -> "female", "पुणे" -> "Pune", "कच्चा" -> "kutcha"), because stored profile & draft cards must be English-only.
 - NEVER invent or guess values not stated by the user. Unmentioned fields MUST be null.
 
 Available schemes:
@@ -599,6 +670,12 @@ export async function processDialogueTurn({
         ...createInitialDialogueState(rawState.profile),
         ...rawState,
         profile: mergeProfileFields(rawState.profile || {}, {}),
+        prefilledProfileKeys: Array.isArray(rawState.prefilledProfileKeys)
+          ? [...rawState.prefilledProfileKeys]
+          : [],
+        prefillConfirmQueue: Array.isArray(rawState.prefillConfirmQueue)
+          ? [...rawState.prefillConfirmQueue]
+          : [],
         matchedSchemes: Array.isArray(rawState.matchedSchemes) ? [...rawState.matchedSchemes] : [],
         draftFields: { ...(rawState.draftFields || {}) },
         pendingFields: Array.isArray(rawState.pendingFields) ? [...rawState.pendingFields] : [],
@@ -607,9 +684,21 @@ export async function processDialogueTurn({
       }
     : createInitialDialogueState();
 
-  const emptyUI = { cards: null, profileCard: null, quickReplies: null, confirm: null };
+  const emptyUI = { cards: null, profileCard: null, quickReplies: null, confirm: null, prefillConfirm: null };
+
+  const formatPrefillSummary = (items = []) =>
+    items.map((it) => `${it.key.replace(/_/g, ' ')}: ${it.value}`).join(', ');
 
   const getPendingPromptSpec = () => {
+    if (state.stage === 'confirm_prefill' && state.prefillConfirmQueue?.length > 0) {
+      return {
+        key: 'chat.confirmPrefill',
+        params: {
+          schemeName: state.selectedScheme?.name || '',
+          summary: formatPrefillSummary(state.prefillConfirmQueue)
+        }
+      };
+    }
     if (state.stage === 'confirm_risky' && state.riskyQueue?.[0]) {
       const item = state.riskyQueue[0];
       return {
@@ -778,7 +867,43 @@ export async function processDialogueTurn({
     state.selectedSchemeId = schemeObj.id;
     state.matchedSchemes = [];
     state.pendingFields = [];
-    state.draftFields = buildPrefilledDraftFields(schemeObj, state.profile, {});
+
+    // Check pre-existing User.profile values ONLY for fields required by this scheme
+    const prefillSet = new Set(state.prefilledProfileKeys || []);
+    const prefilledItems = [];
+    const baseDraft = {};
+    for (const key of schemeObj.requiredFields) {
+      const val = getProfileValue(state.profile, key);
+      if (prefillSet.has(key) && val !== null) {
+        prefilledItems.push({ key, value: val });
+        baseDraft[key] = null; // hold until confirmed or updated
+      } else {
+        baseDraft[key] = val;
+      }
+    }
+    state.draftFields = baseDraft;
+
+    if (prefilledItems.length > 0) {
+      state.prefillConfirmQueue = prefilledItems;
+      state.stage = 'confirm_prefill';
+      return makeResponse(
+        'chat.confirmPrefill',
+        {
+          schemeName: schemeObj.name,
+          summary: formatPrefillSummary(prefilledItems)
+        },
+        {
+          confirm: { field: 'prefill_batch', fields: prefilledItems },
+          prefillConfirm: { schemeName: schemeObj.name, fields: prefilledItems }
+        },
+        {
+          intent: 'confirm_prefill',
+          mustInclude: [schemeObj.name.split(' ')[0]],
+          facts: { schemeName: schemeObj.name, prefilledFields: prefilledItems }
+        }
+      );
+    }
+
     return advanceAfterUpdates();
   };
 
@@ -876,6 +1001,30 @@ export async function processDialogueTurn({
     if (cmd.index >= 1 && cmd.index <= state.matchedSchemes.length) {
       const chosen = state.matchedSchemes[cmd.index - 1].scheme;
       return applySchemeSelection(chosen);
+    }
+  }
+
+  // Pre-fill profile confirmation deterministic Yes / No
+  if (state.stage === 'confirm_prefill' && state.prefillConfirmQueue.length > 0) {
+    if (cmd.type === 'yes') {
+      for (const item of state.prefillConfirmQueue) {
+        state.draftFields[item.key] = item.value;
+        state.pendingFields = state.pendingFields.filter((f) => f !== item.key);
+      }
+      const confirmedKeys = new Set(state.prefillConfirmQueue.map((i) => i.key));
+      state.prefilledProfileKeys = state.prefilledProfileKeys.filter((k) => !confirmedKeys.has(k));
+      state.prefillConfirmQueue = [];
+      state.failCount = 0;
+      return advanceAfterUpdates();
+    }
+    if (cmd.type === 'no') {
+      const items = [...state.prefillConfirmQueue];
+      const movedKeys = new Set(items.map((i) => i.key));
+      state.prefilledProfileKeys = state.prefilledProfileKeys.filter((k) => !movedKeys.has(k));
+      state.prefillConfirmQueue = [];
+      state.riskyQueue = [...items, ...state.riskyQueue];
+      state.failCount = 0;
+      return advanceAfterUpdates();
     }
   }
 
@@ -989,8 +1138,14 @@ export async function processDialogueTurn({
   const newRisky = [];
 
   for (const [k, v] of Object.entries(extracted)) {
+    state.prefilledProfileKeys = state.prefilledProfileKeys.filter((pk) => pk !== k);
     if (RISKY_FIELDS.has(k)) {
-      newRisky.push({ key: k, value: v });
+      if (state.stage === 'confirm_prefill') {
+        // Direct user correction during prefill confirmation updates profile + draft cleanly
+        safeUpdates[k] = v;
+      } else {
+        newRisky.push({ key: k, value: v });
+      }
     } else {
       safeUpdates[k] = v;
     }
@@ -1004,6 +1159,50 @@ export async function processDialogueTurn({
         state.draftFields[k] = v;
         state.pendingFields = state.pendingFields.filter((f) => f !== k);
       }
+    }
+    if (state.stage === 'confirm_prefill' && state.prefillConfirmQueue.length > 0) {
+      const updatedKeys = new Set(Object.keys(safeUpdates));
+      state.prefillConfirmQueue = state.prefillConfirmQueue.filter((item) => !updatedKeys.has(item.key));
+      if (state.prefillConfirmQueue.length > 0) {
+        return makeResponse(
+          'chat.confirmPrefill',
+          {
+            schemeName: state.selectedScheme?.name || '',
+            summary: formatPrefillSummary(state.prefillConfirmQueue)
+          },
+          {
+            confirm: { field: 'prefill_batch', fields: state.prefillConfirmQueue },
+            prefillConfirm: { schemeName: state.selectedScheme?.name || '', fields: state.prefillConfirmQueue }
+          },
+          {
+            intent: 'confirm_prefill',
+            mustInclude: state.selectedScheme ? [state.selectedScheme.name.split(' ')[0]] : [],
+            facts: { schemeName: state.selectedScheme?.name, prefilledFields: state.prefillConfirmQueue }
+          }
+        );
+      }
+    }
+  }
+
+  // Handle LLM confirm_yes / confirm_no in confirm_prefill stage
+  if (state.stage === 'confirm_prefill' && state.prefillConfirmQueue.length > 0 && Object.keys(extracted).length === 0) {
+    if (parsed.intent === 'confirm_yes') {
+      for (const item of state.prefillConfirmQueue) {
+        state.draftFields[item.key] = item.value;
+        state.pendingFields = state.pendingFields.filter((f) => f !== item.key);
+      }
+      const confirmedKeys = new Set(state.prefillConfirmQueue.map((i) => i.key));
+      state.prefilledProfileKeys = state.prefilledProfileKeys.filter((k) => !confirmedKeys.has(k));
+      state.prefillConfirmQueue = [];
+      return advanceAfterUpdates();
+    }
+    if (parsed.intent === 'confirm_no') {
+      const items = [...state.prefillConfirmQueue];
+      const movedKeys = new Set(items.map((i) => i.key));
+      state.prefilledProfileKeys = state.prefilledProfileKeys.filter((k) => !movedKeys.has(k));
+      state.prefillConfirmQueue = [];
+      state.riskyQueue = [...items, ...state.riskyQueue];
+      return advanceAfterUpdates();
     }
   }
 
