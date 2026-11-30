@@ -102,3 +102,37 @@ test('Persona composeReply passes valid LLM reply without fallback', async () =>
   assert.equal(out.usedFallback, false);
   assert.ok(out.display.includes('PM-KISAN'));
 });
+
+test('Persona composeReply forwards user Profile Card to LLM and allows general-purpose responses', async () => {
+  let receivedPayload = null;
+  const stubLLM = async ({ userPrompt }) => {
+    receivedPayload = JSON.parse(userPrompt);
+    return {
+      display: `Aapka naam ${receivedPayload.userProfile.name} hai aur aap ${receivedPayload.userProfile.district}, ${receivedPayload.userProfile.state} se hain. Aage kis yojana mein madad chahiye?`,
+      speech: `आपका नाम ${receivedPayload.userProfile.name} है और आप ${receivedPayload.userProfile.district}, ${receivedPayload.userProfile.state} से हैं। आगे किस योजना में मदद चाहिए?`
+    };
+  };
+
+  const out = await composeReply({
+    directive: { stage: 'greeting', intent: 'conversation' },
+    user: {
+      name: 'Ramesh Kumar',
+      profile: {
+        name: 'Ramesh Kumar',
+        state: 'Chhattisgarh',
+        district: 'Raipur',
+        occupation: 'farmer',
+        extra: {}
+      }
+    },
+    language: 'hinglish',
+    fallbackDisplay: 'Fallback?',
+    fallbackSpeech: 'Fallback?',
+    callLLM: stubLLM
+  });
+
+  assert.equal(receivedPayload.userProfile.district, 'Raipur');
+  assert.equal(receivedPayload.userProfile.state, 'Chhattisgarh');
+  assert.equal(out.usedFallback, false);
+  assert.ok(out.display.includes('Raipur'));
+});

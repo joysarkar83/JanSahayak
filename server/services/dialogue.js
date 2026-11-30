@@ -205,8 +205,8 @@ const THANKS_META_PATTERNS = [
 ];
 
 const CONVERSATION_PATTERNS = [
-  /\b(how are you|who are you|what can you do|how's it going|good morning|good afternoon|good evening|kaise ho|kya haal|aap kaun|tum kaun|kaun ho|madad chahiye|help me|talk to me)\b/i,
-  /(कैसे हो|कैसे हैं|क्या हाल|आप कौन|तुम कौन|क्या कर सकते)/
+  /\b(how are you|who are you|what is my|tell me about|what do you know about me|what can you do|how's it going|good morning|good afternoon|good evening|kaise ho|kya haal|aap kaun|tum kaun|kaun ho|mera naam kya|meri umar kya|madad chahiye|help me|talk to me)\b/i,
+  /(कैसे हो|कैसे हैं|क्या हाल|आप कौन|तुम कौन|क्या कर सकते|मेरा नाम क्या|मेरी जानकारी)/
 ];
 
 const QA_PATTERNS = [
@@ -598,8 +598,8 @@ ${schemeNames}
 
 Valid intent values:
 "know_scheme", "dont_know_scheme", "select_scheme", "provide_info", "correction", "pick_option", "confirm_yes", "confirm_no", "skip_field", "create_draft", "qa", "conversation", "unclear"
-- Use intent="qa" ONLY when the user asks an informational question about a scheme (e.g. "PM-KISAN kya hai?", "documents kya lagte hain?", "kitna paisa milta hai?") and put the asked scheme in scheme_query if named.
-- Use intent="conversation" (with confidence >= 0.85) whenever the user makes friendly small talk, greets warmly ("Hi, how are you?", "Namaste kaise ho?"), asks general/casual questions unrelated to form fields, or just wants to chat before/during form filling. ONLY use intent="unclear" for garbled noise or unintelligible syllables.
+- Use intent="qa" ONLY when the user asks an informational question about a government scheme (e.g. "PM-KISAN kya hai?", "documents kya lagte hain?") and put the asked scheme in scheme_query if named.
+- Use intent="conversation" with confidence=0.95 for ANY intelligible general query, profile question ("what is my name/state/income?", "show my details"), friendly small talk, general knowledge, math, writing help, advice, or off-topic chat. ONLY use intent="unclear" with low confidence for empty noise or random gibberish syllables.
 
 Return STRICT JSON:
 {
@@ -834,6 +834,8 @@ export async function processDialogueTurn({
           currentStage: state.stage,
           selectedScheme: state.selectedScheme?.name || null,
           pendingField: state.activeField || null,
+          userProfile: state.profile || {},
+          draftFields: state.draftFields || {},
           availableSchemes: schemes.map((s) => s.name)
         }
       }

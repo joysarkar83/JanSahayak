@@ -296,7 +296,11 @@ router.post('/turn', requireAuth, async (req, res) => {
           (nextState?.stage !== 'done' && !turnResult.meta?.pauseVoice)
       },
       history: recentHistory,
-      user: currentUser || { name: nextState?.profile?.name },
+      user: {
+        ...(currentUser || {}),
+        name: currentUser?.name || nextState?.profile?.name || null,
+        profile: nextState?.profile || currentUser?.profile || {}
+      },
       language: userLang,
       fallbackDisplay,
       fallbackSpeech

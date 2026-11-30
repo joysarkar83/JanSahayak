@@ -3,7 +3,7 @@ import { cleanTextForSpeech } from '../routes/tts.js';
 import { callLLMJson } from './llm.js';
 
 const MAX_REPLY_LENGTH = 240;
-const CONVERSATION_MAX_LENGTH = 340;
+const CONVERSATION_MAX_LENGTH = 480;
 const PERSONA_TIMEOUT_MS = 5000;
 
 function countQuestionMarks(str) {
@@ -96,8 +96,8 @@ export function validateComposedReply(
 }
 
 /**
- * Compose a warm, respectful Sahayak reply grounded strictly in directive facts.
- * Falls back immediately to fallbackDisplay/fallbackSpeech on timeout (2.5s) or error.
+ * Compose a warm, respectful Sahayak reply grounded strictly in directive facts
+ * and aware of the user's saved Profile Card.
  */
 export async function composeReply({
   directive = {},
@@ -131,18 +131,27 @@ export async function composeReply({
       ? 'Write "speech" in Devanagari script with common English nouns kept in Latin (example: "आपका income certificate तैयार है, क्या आपका bank account सही है?").'
       : `Write "speech" in ${langCfg.englishName}'s native script (${langCfg.script}).`;
 
-  const isConversational = directive.intent === 'conversation' || directive.intent === 'greeting_meta' || directive.intent === 'thanks_meta' || directive.intent === 'qa';
+  const isGeneralConversation = directive.intent === 'conversation';
+  const isConversational =
+    isGeneralConversation ||
+    directive.intent === 'greeting_meta' ||
+    directive.intent === 'thanks_meta' ||
+    directive.intent === 'qa';
   const effectiveMaxLength = isConversational ? CONVERSATION_MAX_LENGTH : MAX_REPLY_LENGTH;
+  const userProfile = user?.profile || directive?.facts?.userProfile || {};
 
-  const systemPrompt = `You are Sahayak, a warm, friendly, respectful Indian citizen assistant for JanSahayak.
-Your main mission is to help citizens discover and fill Indian government scheme forms, WHILE also being a genuinely polite, helpful general-purpose conversational companion when the user chats casually, asks general questions, or shares friendly remarks.
+  const systemPrompt = `You are Sahayak, a warm, friendly, intelligent general-purpose AI assistant for JanSahayak.
+You handle ANY general-purpose query, casual chat, everyday question, or user profile lookup warmly and naturally, WHILE also gently steering the conversation toward your main goal of helping citizens discover and apply for Indian government welfare schemes.
 Speak in polite, respectful ${langCfg.englishName} (${langCfg.script} script for speech). Use respectful address ("आप" in Hindi/Hinglish/Chhattisgarhi, polite honorifics in regional languages).
+
+YOU HAVE THE USER'S PROFILE CARD (userProfile):
+- Whenever the user asks about their own saved information (name, age, gender, state, district, occupation, annual income, land, category, extra fields), read directly from userProfile and answer accurately. If a field is null/empty, kindly tell them it isn't saved yet.
 
 HARD RULES:
 1. Keep BOTH "display" and "speech" concise: under ${effectiveMaxLength} characters each.
-2. Write at most 2 short sentences + ${requireSingleQuestion ? 'EXACTLY 1 question ending with ?' : 'optional question'}.
-3. If directive.intent is "conversation" (casual chat, greeting, general question, or friendly remark), genuinely and warmly respond to what the user said first, and then smoothly bridge back in your single closing question toward directive.pendingQuestion / your main goal of helping them with government schemes. Never reply "What am I supposed to speak?" or sound confused by normal conversation.
-4. For form steps, briefly acknowledge what the user just said, then ask directive.pendingQuestion cleanly.
+2. ${isGeneralConversation ? 'Answer genuinely and warmly in 1-4 concise sentences, and end cleanly (optionally with 1 gentle question inviting them back toward directive.pendingQuestion / government schemes).' : `Write at most 2 short sentences + ${requireSingleQuestion ? 'EXACTLY 1 question ending with ?' : 'optional question'}.`}
+3. Respect the user's friendly intent: never scold, never say "What am I supposed to speak?", and never force-reject casual conversation or general questions.
+4. For active form steps, briefly acknowledge what the user said, then ask directive.pendingQuestion cleanly.
 5. Include EVERY item from directive.mustInclude verbatim in "display".
 6. Never invent government scheme eligibility rules, rupee benefit amounts, dates, or deadlines not explicitly in directive.facts (if asked about missing scheme payout/deadline details, suggest the official portal or nearest CSC).
 7. ${speechRule}
@@ -153,7 +162,8 @@ Return STRICT JSON only:
 
   const userPrompt = JSON.stringify({
     language: normLang,
-    userName: user?.name || directive?.profileName || null,
+    userName: user?.name || userProfile?.name || directive?.profileName || null,
+    userProfile,
     history: recentHistory,
     directive: {
       stage: directive.stage || null,
@@ -183,8 +193,8 @@ Return STRICT JSON only:
     const check = validateComposedReply(candidate, {
       mustInclude,
       maxLength: effectiveMaxLength,
-      maxSentences: isConversational ? 4 : 3,
-      requireSingleQuestion,
+      maxSentences: isGeneralConversation ? 6 : isConversational ? 4 : 3,
+      requireSingleQuestion: isGeneralConversation ? false : requireSingleQuestion,
       language: normLang
     });
 
