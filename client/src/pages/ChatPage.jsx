@@ -395,6 +395,20 @@ export default function ChatPage({
             </div>
           )}
 
+          {speech.autoplayBlocked && (
+            <div className="mt-3 flex items-center justify-between gap-3 rounded-[14px] bg-surface border border-border px-4 py-2.5 text-sm text-ink">
+              <span>Tap to enable voice playback for replies</span>
+              <Button
+                variant="secondary"
+                className="min-h-[36px] px-3 text-xs shrink-0"
+                onClick={() => speech.unlockAndPlayPending()}
+              >
+                <Volume2 className="w-3.5 h-3.5" />
+                Enable Voice
+              </Button>
+            </div>
+          )}
+
           {/* Messages */}
           <div
             ref={scrollContainerRef}

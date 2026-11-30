@@ -36,7 +36,6 @@ export function splitIntoSentences(text, maxLen = MAX_SENTENCE_CHARS) {
       chunks.push(sentence);
       continue;
     }
-    // Split long sentences on commas/clauses, then spaces
     const clauses = sentence.split(/(?<=[,;،])\s+/);
     let current = '';
     for (const clause of clauses) {
@@ -73,7 +72,8 @@ function findExactBrowserVoice(langCode) {
   if (typeof window === 'undefined' || !window.speechSynthesis) return null;
   const voices = window.speechSynthesis.getVoices() || [];
   const cfg = getLanguageConfig(langCode);
-  const short = (langCode === 'other' ? 'hne' : langCode).toLowerCase();
+  const rawShort = (langCode === 'other' ? 'hne' : langCode).toLowerCase();
+  const short = rawShort === 'hinglish' || rawShort === 'hne' ? 'hi' : rawShort;
   const bcp = (cfg?.ttsCode || '').toLowerCase();
 
   return (
@@ -87,6 +87,7 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
   const [isSpeaking, setIsSpeaking] = useState(false);
   const [outputLevel, setOutputLevel] = useState(0);
   const [voiceUnavailable, setVoiceUnavailable] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
 
   const languageRef = useRef(language);
   languageRef.current = language;
@@ -99,12 +100,13 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
   const audioCtxRef = useRef(null);
   const analyserRef = useRef(null);
   const activeSourceRef = useRef(null);
+  const activeUtteranceRef = useRef(null);
   const abortControllerRef = useRef(null);
   const rafRef = useRef(null);
   const sessionNonceRef = useRef(0);
   const browserWaveTimerRef = useRef(null);
+  const pendingAutoplayRef = useRef(null);
 
-  // Track voice availability whenever language or system voices change
   const refreshVoiceAvailability = useCallback(() => {
     const cfg = getLanguageConfig(languageRef.current);
     if (cfg.ttsProvider === 'sarvam') {
@@ -126,6 +128,25 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
       };
     }
   }, [language, refreshVoiceAvailability]);
+
+  // Unlock AudioContext on first user interaction anywhere in the window
+  useEffect(() => {
+    const unlock = () => {
+      if (audioCtxRef.current && audioCtxRef.current.state === 'suspended') {
+        audioCtxRef.current.resume().then(() => {
+          setAutoplayBlocked(false);
+        }).catch(() => {});
+      } else if (autoplayBlocked) {
+        setAutoplayBlocked(false);
+      }
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [autoplayBlocked]);
 
   const stopMeter = useCallback(() => {
     if (rafRef.current) {
@@ -150,9 +171,16 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
       analyserRef.current = analyser;
     }
     if (audioCtxRef.current.state === 'suspended') {
-      await audioCtxRef.current.resume();
+      await Promise.race([
+        audioCtxRef.current.resume().catch(() => {}),
+        new Promise((r) => setTimeout(r, 250))
+      ]);
     }
-    return { ctx: audioCtxRef.current, analyser: analyserRef.current };
+    return {
+      ctx: audioCtxRef.current,
+      analyser: analyserRef.current,
+      unlocked: audioCtxRef.current.state === 'running'
+    };
   }, []);
 
   const startAnalyserMeter = useCallback(() => {
@@ -168,7 +196,6 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
         sum += norm * norm;
       }
       const rms = Math.sqrt(sum / data.length);
-      // Scale RMS cleanly into [0..1]
       setOutputLevel(Math.min(1, rms * 3.5));
       rafRef.current = requestAnimationFrame(tick);
     };
@@ -193,6 +220,7 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
         } catch {}
         activeSourceRef.current = null;
       }
+      activeUtteranceRef.current = null;
       if (typeof window !== 'undefined' && window.speechSynthesis) {
         try {
           window.speechSynthesis.cancel();
@@ -212,11 +240,9 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
       new Promise((resolve) => {
         const matchedVoice = findExactBrowserVoice(langCode);
         if (!matchedVoice) {
-          setVoiceUnavailable(true);
-          resolve();
+          resolve(false);
           return;
         }
-        setVoiceUnavailable(false);
         window.speechSynthesis.cancel();
 
         let idx = 0;
@@ -226,23 +252,42 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
 
         const next = () => {
           if (nonce !== sessionNonceRef.current || idx >= sentences.length) {
+            activeUtteranceRef.current = null;
             stopMeter();
-            resolve();
+            resolve(true);
             return;
           }
-          const utt = new SpeechSynthesisUtterance(sentences[idx]);
+          const sentence = sentences[idx];
+          const utt = new SpeechSynthesisUtterance(sentence);
           utt.voice = matchedVoice;
           utt.lang = matchedVoice.lang;
           utt.rate = 0.96;
-          utt.onend = () => {
+          activeUtteranceRef.current = utt;
+
+          let settled = false;
+          const finishSentence = () => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(safetyTimer);
             idx += 1;
             next();
           };
-          utt.onerror = () => {
-            idx += 1;
-            next();
-          };
-          window.speechSynthesis.speak(utt);
+
+          const safetyTimer = setTimeout(
+            finishSentence,
+            Math.max(4500, sentence.length * 145)
+          );
+          utt.onend = finishSentence;
+          utt.onerror = finishSentence;
+
+          setTimeout(() => {
+            if (nonce === sessionNonceRef.current) {
+              window.speechSynthesis.speak(utt);
+            } else {
+              clearTimeout(safetyTimer);
+              resolve(true);
+            }
+          }, 35);
         };
         next();
       }),
@@ -255,7 +300,6 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
       const normalizedLang = targetLang === 'other' ? 'hne' : targetLang;
       const cfg = getLanguageConfig(normalizedLang);
 
-      // Cancel any prior speech cleanly without triggering premature resume
       stop({ notifyEnd: false });
       const nonce = sessionNonceRef.current;
 
@@ -284,7 +328,18 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
         return;
       }
 
-      // Sarvam TTS queue with WebAudio + sentence prefetch
+      // Check WebAudio unlock first so a suspended AudioContext never deadlocks
+      const { ctx, analyser, unlocked } = await ensureAudioNodes();
+      if (!unlocked) {
+        pendingAutoplayRef.current = { text: rawText, lang: normalizedLang };
+        setAutoplayBlocked(true);
+        setIsSpeaking(false);
+        onSpeechEndRef.current?.();
+        return;
+      }
+
+      setAutoplayBlocked(false);
+      pendingAutoplayRef.current = null;
       setVoiceUnavailable(false);
       setIsSpeaking(true);
       onSpeechStartRef.current?.();
@@ -293,15 +348,12 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
       abortControllerRef.current = controller;
 
       try {
-        const { ctx, analyser } = await ensureAudioNodes();
-
         const fetchDecoded = async (sentence) => {
           const buf = await fetchTtsAudio(sentence, normalizedLang, controller.signal);
           if (nonce !== sessionNonceRef.current) return null;
           return ctx.decodeAudioData(buf);
         };
 
-        // Start fetching sentence 0 immediately
         let nextPromise = fetchDecoded(sentences[0]);
         startAnalyserMeter();
 
@@ -311,7 +363,6 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
           const audioBuffer = await nextPromise;
           if (nonce !== sessionNonceRef.current) break;
 
-          // Prefetch sentence i + 1 while current plays
           nextPromise = i + 1 < sentences.length ? fetchDecoded(sentences[i + 1]) : null;
 
           if (!audioBuffer) continue;
@@ -325,18 +376,33 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
             source.buffer = audioBuffer;
             source.connect(analyser);
             activeSourceRef.current = source;
-            source.onended = () => {
+
+            let finished = false;
+            const done = () => {
+              if (finished) return;
+              finished = true;
+              clearTimeout(guardTimer);
               if (activeSourceRef.current === source) {
                 activeSourceRef.current = null;
               }
               resolve();
             };
+
+            const guardTimer = setTimeout(
+              done,
+              Math.max(1500, Math.ceil((audioBuffer.duration || 3) * 1000) + 1500)
+            );
+            source.onended = done;
             source.start(0);
           });
         }
       } catch (err) {
-        if (err?.name !== 'AbortError') {
-          console.warn('Sarvam speech playback failed:', err?.message || err);
+        if (err?.name !== 'AbortError' && nonce === sessionNonceRef.current) {
+          console.warn('Server TTS failed, trying exact-language browser fallback:', err?.message || err);
+          const spokeViaBrowser = await speakViaBrowser(sentences, normalizedLang, nonce);
+          if (!spokeViaBrowser && !findExactBrowserVoice(normalizedLang)) {
+            setVoiceUnavailable(true);
+          }
         }
       } finally {
         if (nonce === sessionNonceRef.current) {
@@ -348,6 +414,18 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
     },
     [ensureAudioNodes, speakViaBrowser, startAnalyserMeter, stop, stopMeter]
   );
+
+  const unlockAndPlayPending = useCallback(async () => {
+    try {
+      await ensureAudioNodes();
+      setAutoplayBlocked(false);
+      if (pendingAutoplayRef.current) {
+        const { text, lang } = pendingAutoplayRef.current;
+        pendingAutoplayRef.current = null;
+        await speak(text, lang);
+      }
+    } catch {}
+  }, [ensureAudioNodes, speak]);
 
   useEffect(() => {
     return () => {
@@ -364,6 +442,8 @@ export function useSpeech({ language = 'hinglish', onSpeechStart, onSpeechEnd } 
     isSpeaking,
     outputLevel,
     voiceUnavailable,
+    autoplayBlocked,
+    unlockAndPlayPending,
     speak,
     stop
   };
