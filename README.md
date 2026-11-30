@@ -72,6 +72,8 @@ Key variables in `.env`:
 
 ### Full Stack (App + MongoDB)
 
+Starts out of the box with **zero `.env` file and zero secret keys** required (main screen, scheme directory, auth, and deterministic flows run immediately; AI/neural voice endpoints show a `"key not set"` notice until keys are added):
+
 ```bash
 docker compose up --build
 ```

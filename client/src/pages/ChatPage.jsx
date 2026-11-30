@@ -244,6 +244,7 @@ export default function ChatPage({
     deleteConversation,
     busy,
     networkNotice,
+    missingKeysNotice,
     flashedField,
     voice,
     speech,
@@ -384,6 +385,12 @@ export default function ChatPage({
               </Button>
             </div>
           </div>
+
+          {missingKeysNotice && (
+            <div className="mt-3 rounded-[14px] bg-surface border border-accent/40 px-4 py-2.5 text-xs sm:text-sm text-ink text-start">
+              {missingKeysNotice}
+            </div>
+          )}
 
           {networkNotice && (
             <div className="mt-3 rounded-[14px] bg-surface border border-danger/30 px-4 py-2.5 text-sm text-danger text-start">

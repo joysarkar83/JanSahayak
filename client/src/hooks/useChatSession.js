@@ -88,6 +88,7 @@ export function useChatSession({ user, language: propLanguage, onLanguageChange,
 
   const [busy, setBusy] = useState(false);
   const [networkNotice, setNetworkNotice] = useState('');
+  const [missingKeysNotice, setMissingKeysNotice] = useState('');
   const [flashedField, setFlashedField] = useState(null);
 
   const stateRef = useRef(dialogueState);
@@ -169,6 +170,15 @@ export function useChatSession({ user, language: propLanguage, onLanguageChange,
 
   useEffect(() => {
     refreshConversations();
+    apiRequest('/api/health')
+      .then((h) => {
+        if (h?.features && !h.features.llmConfigured) {
+          setMissingKeysNotice(
+            'API key not set (LLM_API_KEY / GROQ_API_KEY). Quick-reply flows and scheme browsing work; add a key for AI chat.'
+          );
+        }
+      })
+      .catch(() => {});
   }, [refreshConversations]);
 
   const messagesRef = useRef(messages);
@@ -492,7 +502,25 @@ export function useChatSession({ user, language: propLanguage, onLanguageChange,
         if (res.pauseVoice) {
           voice.stopListening();
         }
-      } catch {
+      } catch (err) {
+        if (err?.status === 503 || /key not set/i.test(err?.message || '')) {
+          const keyMsg =
+            err?.message ||
+            'API key not set. Deterministic quick replies still work — add LLM_API_KEY in .env for AI chat.';
+          setMissingKeysNotice(keyMsg);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `a-key-${Date.now()}`,
+              role: 'assistant',
+              text: keyMsg,
+              speechText: keyMsg,
+              params: {}
+            }
+          ]);
+          await speech.speak(keyMsg, lang);
+          return;
+        }
         setNetworkNotice(strings.chat.networkSavedLocal);
         const cur = stateRef.current;
         if (cur.selectedScheme) {
@@ -565,6 +593,7 @@ export function useChatSession({ user, language: propLanguage, onLanguageChange,
     deleteConversation,
     busy,
     networkNotice,
+    missingKeysNotice,
     flashedField,
     voice,
     speech,

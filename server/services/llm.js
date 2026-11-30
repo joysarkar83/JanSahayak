@@ -116,8 +116,11 @@ export async function callLLMJson({
     baseUrl = '';
   }
 
-  if (!apiKey) {
-    throw new Error('LLM_API_KEY is not configured on the server');
+  if (!apiKey && !groqKey) {
+    const err = new Error('LLM API key not set (configure LLM_API_KEY or GROQ_API_KEY).');
+    err.status = 503;
+    err.code = 'LLM_KEY_MISSING';
+    throw err;
   }
 
   const controller = timeoutMs > 0 ? new AbortController() : null;
@@ -127,7 +130,17 @@ export async function callLLMJson({
   try {
     let rawText = '';
 
-    if (isGeminiProvider(model, apiKey, baseUrl)) {
+    if (!apiKey && groqKey) {
+      rawText = await _openaiCaller({
+        apiKey: groqKey,
+        model: (process.env.GROQ_LLM_MODEL || 'llama-3.3-70b-versatile').trim(),
+        baseUrl: 'https://api.groq.com/openai/v1',
+        systemPrompt,
+        userPrompt,
+        temperature,
+        signal
+      });
+    } else if (isGeminiProvider(model, apiKey, baseUrl)) {
       const chain = buildGeminiModelChain(model);
       let lastErr = null;
       for (const candidateModel of chain) {

@@ -188,6 +188,12 @@ Return STRICT JSON with exact structure:
       schemeCandidates
     });
   } catch (err) {
+    if (err?.code === 'LLM_KEY_MISSING') {
+      return res.status(503).json({
+        error: 'LLM API key not set. Configure LLM_API_KEY or GROQ_API_KEY to enable AI parsing.',
+        code: 'LLM_KEY_MISSING'
+      });
+    }
     console.error('Parse route error:', err);
     return res.status(500).json({ error: err.message || 'Failed to parse transcript' });
   }
@@ -398,6 +404,12 @@ router.post('/turn', requireAuth, async (req, res) => {
       pauseVoice: Boolean(turnResult.meta?.pauseVoice)
     });
   } catch (err) {
+    if (err?.code === 'LLM_KEY_MISSING') {
+      return res.status(503).json({
+        error: 'API key not set (LLM_API_KEY / GROQ_API_KEY). Deterministic quick replies work without a key.',
+        code: 'LLM_KEY_MISSING'
+      });
+    }
     console.error('Turn route error:', err);
     return res.status(500).json({ error: err.message || 'Failed to process chat turn' });
   }
